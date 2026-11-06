@@ -114,10 +114,10 @@ reachard_db_targets_delete(struct reachard_db *db, const int id) {
         PQclear(res);
         return REACHARD_DELETE_ERROR;
     }
-    PQclear(res);
 
     char *affected_rows_str = PQcmdTuples(res);
     int affected_rows = atoi(affected_rows_str);
+    PQclear(res);
 
     if (affected_rows) {
         return REACHARD_DELETE_DELETED;
