@@ -65,8 +65,11 @@ main() {
 
     if (reachard_db_migrate(&db)) {
         fprintf(stderr, "failed to apply migrations to the database\n");
-        goto deinit_db;
+        reachard_db_deinit(&db);
+        return 1;
     }
+
+    reachard_db_deinit(&db);
 
     struct reachard_client client;
     if (reachard_client_init(&client, db)) {
@@ -103,7 +106,5 @@ deinit_server:
     reachard_server_deinit(&server);
 deinit_client:
     reachard_client_deinit(&client);
-deinit_db:
-    reachard_db_deinit(&db);
     return result;
 }
