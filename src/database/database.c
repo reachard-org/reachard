@@ -69,6 +69,6 @@ failure:
 }
 
 void
-reachard_db_deinit(struct reachard_db *db) {
+reachard_db_disconnect(struct reachard_db *db) {
     PQfinish(db->conn);
 }

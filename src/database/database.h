@@ -39,4 +39,4 @@ int
 reachard_db_connect(struct reachard_db *db);
 
 void
-reachard_db_deinit(struct reachard_db *db);
+reachard_db_disconnect(struct reachard_db *db);

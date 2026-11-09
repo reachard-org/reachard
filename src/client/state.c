@@ -231,5 +231,5 @@ reachard_client_state_clear(struct reachard_client_state *state) {
 void
 reachard_client_state_deinit(struct reachard_client_state *state) {
     curl_global_cleanup();
-    reachard_db_deinit(&state->db);
+    reachard_db_disconnect(&state->db);
 }
