@@ -58,6 +58,7 @@ reachard_server_start(struct reachard_server *server) {
         MHD_OPTION_END
     );
     if (!server->daemon) {
+        perror(0);
         fprintf(stderr, "failed to start the daemon\n");
         return 1;
     }
