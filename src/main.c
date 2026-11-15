@@ -143,6 +143,9 @@ server_init:
     reachard_client_deinit(&reachard.client);
 client_init:
 done:
+    if (uv_loop_alive(&reachard.loop)) {
+        uv_run(&reachard.loop, UV_RUN_DEFAULT);
+    }
     if (uv_loop_close(&reachard.loop)) {
         fprintf(stderr, "failed to close the event loop properly");
         result = 1;
