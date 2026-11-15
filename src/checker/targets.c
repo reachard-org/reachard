@@ -23,7 +23,7 @@
 
 #include "targets.h"
 
-#include <client/state.h>
+#include <checker/state.h>
 #include <database/targets.h>
 
 #include <stdio.h>
@@ -34,9 +34,9 @@
 #include <uv.h>
 
 static void
-transfer_complete(struct reachard_client_transfer *transfer) {
-    struct reachard_client_target *target =
-        (struct reachard_client_target *)transfer->data;
+transfer_complete(struct reachard_checker_transfer *transfer) {
+    struct reachard_checker_target *target =
+        (struct reachard_checker_target *)transfer->data;
     struct reachard_db *db = &target->state->db;
 
     CURL *easy = transfer->message->easy_handle;
@@ -84,10 +84,10 @@ transfer_complete(struct reachard_client_transfer *transfer) {
 
 static void
 target_check(uv_timer_t *timer) {
-    struct reachard_client_target *target =
-        (struct reachard_client_target *)timer;
+    struct reachard_checker_target *target =
+        (struct reachard_checker_target *)timer;
 
-    struct reachard_client_state *state = target->state;
+    struct reachard_checker_state *state = target->state;
 
     struct reachard_db_target db_target;
     if (reachard_db_targets_get(&state->db, &db_target, target->id)) {
@@ -99,8 +99,8 @@ target_check(uv_timer_t *timer) {
         return;
     }
 
-    struct reachard_client_transfer *transfer =
-        malloc(sizeof(struct reachard_client_transfer));
+    struct reachard_checker_transfer *transfer =
+        malloc(sizeof(struct reachard_checker_transfer));
     if (!transfer) {
         fprintf(stderr, "failed to allocate memory for a transfer\n");
         reachard_db_target_free(&db_target);
@@ -121,12 +121,12 @@ target_check(uv_timer_t *timer) {
 }
 
 int
-reachard_client_target_init(
-    struct reachard_client_state *state,
-    struct reachard_client_target **target,
+reachard_checker_target_init(
+    struct reachard_checker_state *state,
+    struct reachard_checker_target **target,
     struct reachard_db_target *db_target
 ) {
-    *target = malloc(sizeof(struct reachard_client_target));
+    *target = malloc(sizeof(struct reachard_checker_target));
     if (!*target) {
         fprintf(stderr, "failed to allocate memory for a target\n");
         return 1;
@@ -146,13 +146,13 @@ reachard_client_target_init(
 
 static void
 target_deinit(uv_handle_t *handle) {
-    struct reachard_client_target *target =
-        (struct reachard_client_target *)handle;
+    struct reachard_checker_target *target =
+        (struct reachard_checker_target *)handle;
     free(target);
 }
 
 void
-reachard_client_target_deinit(struct reachard_client_target *target) {
+reachard_checker_target_deinit(struct reachard_checker_target *target) {
     uv_timer_stop(&target->timer);
     uv_close((uv_handle_t *)&target->timer, target_deinit);
 }

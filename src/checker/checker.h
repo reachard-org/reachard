@@ -21,45 +21,41 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-#include "client.h"
+#pragma once
 
-#include <client/watcher.h>
+#include <checker/state.h>
 #include <database/database.h>
-
-#include <stdio.h>
 
 #include <uv.h>
 
-int
-reachard_client_init(
-    struct reachard_client *client, uv_loop_t *loop, struct reachard_db db
-) {
-    client->loop = loop;
-
-    if (reachard_client_watcher_init(&client->watcher, db, client->loop)) {
-        fprintf(stderr, "failed to initialize the watcher\n");
-        return 1;
-    }
-
-    return 0;
-}
+struct reachard_checker {
+    struct reachard_checker_state state;
+    // A hash table where `id` maps to `target`
+    struct reachard_checker_target *targets;
+};
 
 int
-reachard_client_start(struct reachard_client *client) {
-    if (reachard_client_watcher_start(&client->watcher)) {
-        fprintf(stderr, "failed to start the watcher\n");
-        return 1;
-    }
+reachard_checker_init(
+    struct reachard_checker *checker,
+    uv_loop_t *loop,
+    struct reachard_db db
+);
 
-    return 0;
-}
+int
+reachard_checker_start(struct reachard_checker *checker);
+
+int
+reachard_checker_add(
+    struct reachard_checker *checker, int id
+);
 
 void
-reachard_client_stop(struct reachard_client *client) {
-    reachard_client_watcher_stop(&client->watcher);
-}
+reachard_checker_delete(
+    struct reachard_checker *checker, int id
+);
 
 void
-reachard_client_deinit(struct reachard_client *client) {
-    reachard_client_watcher_deinit(&client->watcher);
-}
+reachard_checker_stop(struct reachard_checker *checker);
+
+void
+reachard_checker_deinit(struct reachard_checker *checker);

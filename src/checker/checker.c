@@ -21,10 +21,10 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-#include "watcher.h"
+#include "checker.h"
 
-#include <client/state.h>
-#include <client/targets.h>
+#include <checker/state.h>
+#include <checker/targets.h>
 #include <database/database.h>
 #include <database/targets.h>
 
@@ -34,14 +34,14 @@
 #include <uv.h>
 
 int
-reachard_client_watcher_init(
-    struct reachard_client_watcher *watcher,
-    struct reachard_db db,
-    uv_loop_t *loop
+reachard_checker_init(
+    struct reachard_checker *checker,
+    uv_loop_t *loop,
+    struct reachard_db db
 ) {
-    watcher->targets = 0;
+    checker->targets = 0;
 
-    if (reachard_client_state_init(&watcher->state, db, loop)) {
+    if (reachard_checker_state_init(&checker->state, db, loop)) {
         fprintf(stderr, "failed to initialize the state\n");
         return 1;
     }
@@ -50,28 +50,28 @@ reachard_client_watcher_init(
 }
 
 int
-reachard_client_watcher_start(struct reachard_client_watcher *watcher) {
-    reachard_client_state_prepare(&watcher->state);
+reachard_checker_start(struct reachard_checker *checker) {
+    reachard_checker_state_prepare(&checker->state);
 
     struct reachard_db_target *db_targets;
     size_t count;
-    if (reachard_db_targets_get_all(&watcher->state.db, &db_targets, &count)) {
+    if (reachard_db_targets_get_all(&checker->state.db, &db_targets, &count)) {
         fprintf(stderr, "failed to get targets from the database\n");
         return 1;
     }
 
-    struct reachard_client_target *target;
+    struct reachard_checker_target *target;
     for (size_t i = 0; i < count; i++) {
         if (
-            reachard_client_target_init(
-                &watcher->state, &target, &db_targets[i]
+            reachard_checker_target_init(
+                &checker->state, &target, &db_targets[i]
             )
         ) {
             fprintf(stderr, "failed to initialize a target");
             reachard_db_targets_free(db_targets, count);
             return 1;
         };
-        HASH_ADD_INT(watcher->targets, id, target);
+        HASH_ADD_INT(checker->targets, id, target);
     }
 
     reachard_db_targets_free(db_targets, count);
@@ -79,53 +79,53 @@ reachard_client_watcher_start(struct reachard_client_watcher *watcher) {
 }
 
 int
-reachard_client_watcher_add(
-    struct reachard_client_watcher *watcher, int id
+reachard_checker_add(
+    struct reachard_checker *checker, int id
 ) {
     struct reachard_db_target db_target;
-    if (reachard_db_targets_get(&watcher->state.db, &db_target, id)) {
+    if (reachard_db_targets_get(&checker->state.db, &db_target, id)) {
         fprintf(stderr, "failed to get the target from the database\n");
         return 1;
     };
 
-    struct reachard_client_target *target;
-    if (reachard_client_target_init(&watcher->state, &target, &db_target)) {
+    struct reachard_checker_target *target;
+    if (reachard_checker_target_init(&checker->state, &target, &db_target)) {
         fprintf(stderr, "failed to initialize a target\n");
         reachard_db_target_free(&db_target);
         return 1;
     }
-    HASH_ADD_INT(watcher->targets, id, target);
+    HASH_ADD_INT(checker->targets, id, target);
 
     reachard_db_target_free(&db_target);
     return 0;
 }
 
 void
-reachard_client_watcher_delete(
-    struct reachard_client_watcher *watcher, int id
+reachard_checker_delete(
+    struct reachard_checker *checker, int id
 ) {
-    struct reachard_client_target *target = 0;
+    struct reachard_checker_target *target = 0;
 
-    HASH_FIND_INT(watcher->targets, &id, target);
+    HASH_FIND_INT(checker->targets, &id, target);
     if (target) {
-        HASH_DEL(watcher->targets, target);
-        reachard_client_target_deinit(target);
+        HASH_DEL(checker->targets, target);
+        reachard_checker_target_deinit(target);
     }
 }
 
 void
-reachard_client_watcher_stop(struct reachard_client_watcher *watcher) {
-    struct reachard_client_target *target, *tmp;
+reachard_checker_stop(struct reachard_checker *checker) {
+    struct reachard_checker_target *target, *tmp;
 
-    HASH_ITER(hh, watcher->targets, target, tmp) {
-        HASH_DEL(watcher->targets, target);
-        reachard_client_target_deinit(target);
+    HASH_ITER(hh, checker->targets, target, tmp) {
+        HASH_DEL(checker->targets, target);
+        reachard_checker_target_deinit(target);
     }
 
-    reachard_client_state_clear(&watcher->state);
+    reachard_checker_state_clear(&checker->state);
 }
 
 void
-reachard_client_watcher_deinit(struct reachard_client_watcher *watcher) {
-    reachard_client_state_deinit(&watcher->state);
+reachard_checker_deinit(struct reachard_checker *checker) {
+    reachard_checker_state_deinit(&checker->state);
 }

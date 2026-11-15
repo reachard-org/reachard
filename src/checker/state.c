@@ -36,8 +36,8 @@
 // - https://everything.curl.dev/transfers/drive/multi-socket.html
 
 int
-reachard_client_state_init(
-    struct reachard_client_state *state,
+reachard_checker_state_init(
+    struct reachard_checker_state *state,
     struct reachard_db db,
     uv_loop_t *loop
 ) {
@@ -59,7 +59,7 @@ reachard_client_state_init(
 }
 
 static void
-transfer_complete(struct reachard_client_transfer *transfer) {
+transfer_complete(struct reachard_checker_transfer *transfer) {
     transfer->complete(transfer);
 }
 
@@ -72,7 +72,7 @@ check_completed(CURLM *multi) {
             continue;
         }
 
-        struct reachard_client_transfer *transfer;
+        struct reachard_checker_transfer *transfer;
 
         CURL *easy = message->easy_handle;
         curl_easy_getinfo(easy, CURLINFO_PRIVATE, &transfer);
@@ -100,7 +100,7 @@ socket_deinit(uv_handle_t *handle) {
 
 static void
 on_poll(uv_poll_t *poll, int status, int events) {
-    struct reachard_client_state *state = poll->data;
+    struct reachard_checker_state *state = poll->data;
 
     struct socket *socket = (struct socket *)poll;
 
@@ -127,7 +127,7 @@ static int
 socket_function(
     CURL *easy, curl_socket_t s, int what, void *statep, void *socketp
 ) {
-    struct reachard_client_state *state = statep;
+    struct reachard_checker_state *state = statep;
 
     struct socket *socket;
     if (socketp) {
@@ -170,7 +170,7 @@ socket_function(
 
 static void
 on_timeout(uv_timer_t *timer) {
-    struct reachard_client_state *state = timer->data;
+    struct reachard_checker_state *state = timer->data;
 
     curl_multi_socket_action(state->multi, CURL_SOCKET_TIMEOUT, 0, 0);
     check_completed(state->multi);
@@ -182,7 +182,7 @@ on_timeout(uv_timer_t *timer) {
 // too long, etc. Note that there is a single timeout for one multi handle.
 static int
 timer_function(CURLM *multi, long timeout_ms, void *statep) {
-    struct reachard_client_state *state = statep;
+    struct reachard_checker_state *state = statep;
 
     if (timeout_ms >= 0) {
         uv_timer_start(&state->timer, on_timeout, timeout_ms, 0);
@@ -194,7 +194,7 @@ timer_function(CURLM *multi, long timeout_ms, void *statep) {
 }
 
 void
-reachard_client_state_prepare(struct reachard_client_state *state) {
+reachard_checker_state_prepare(struct reachard_checker_state *state) {
     uv_timer_init(state->loop, &state->timer);
     state->timer.data = state;
 
@@ -206,7 +206,7 @@ reachard_client_state_prepare(struct reachard_client_state *state) {
 }
 
 void
-reachard_client_state_clear(struct reachard_client_state *state) {
+reachard_checker_state_clear(struct reachard_checker_state *state) {
     // Detach and free all easy handles, thus interrupting all ongoing
     // transfers
     CURL **handles = curl_multi_get_handles(state->multi);
@@ -227,7 +227,7 @@ reachard_client_state_clear(struct reachard_client_state *state) {
 }
 
 void
-reachard_client_state_deinit(struct reachard_client_state *state) {
+reachard_checker_state_deinit(struct reachard_checker_state *state) {
     curl_global_cleanup();
     reachard_db_disconnect(&state->db);
 }

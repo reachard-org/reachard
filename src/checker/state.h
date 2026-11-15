@@ -28,31 +28,31 @@
 #include <curl/curl.h>
 #include <uv.h>
 
-struct reachard_client_state {
+struct reachard_checker_state {
     struct reachard_db db;
     uv_loop_t *loop;
     CURLM *multi;
     uv_timer_t timer;
 };
 
-struct reachard_client_transfer {
-    void (*complete)(struct reachard_client_transfer *transfer);
+struct reachard_checker_transfer {
+    void (*complete)(struct reachard_checker_transfer *transfer);
     void *data;
     CURLMsg *message;
 };
 
 int
-reachard_client_state_init(
-    struct reachard_client_state *state,
+reachard_checker_state_init(
+    struct reachard_checker_state *state,
     struct reachard_db db,
     uv_loop_t *loop
 );
 
 void
-reachard_client_state_prepare(struct reachard_client_state *state);
+reachard_checker_state_prepare(struct reachard_checker_state *state);
 
 void
-reachard_client_state_clear(struct reachard_client_state *state);
+reachard_checker_state_clear(struct reachard_checker_state *state);
 
 void
-reachard_client_state_deinit(struct reachard_client_state *state);
+reachard_checker_state_deinit(struct reachard_checker_state *state);

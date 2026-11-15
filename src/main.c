@@ -21,7 +21,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-#include <client/client.h>
+#include <checker/checker.h>
 #include <database/database.h>
 #include <database/migrate.h>
 #include <env/env.h>
@@ -36,7 +36,7 @@ struct reachard {
     uv_loop_t loop;
     struct reachard_env env;
     struct reachard_db db;
-    struct reachard_client client;
+    struct reachard_checker checker;
     struct reachard_server server;
 };
 
@@ -67,7 +67,7 @@ interrupt(uv_signal_t *handle, int signum) {
     struct reachard *reachard = handle->data;
 
     printf("\rShutting down! [%d]\n", signum);
-    reachard_client_stop(&reachard->client);
+    reachard_checker_stop(&reachard->checker);
     reachard_server_stop(&reachard->server);
 
     uv_close((uv_handle_t *)handle, 0);
@@ -95,9 +95,9 @@ main() {
         goto done;
     }
 
-    if (reachard_client_init(&reachard.client, &reachard.loop, reachard.db)) {
-        fprintf(stderr, "failed to initialize the client\n");
-        goto client_init;
+    if (reachard_checker_init(&reachard.checker, &reachard.loop, reachard.db)) {
+        fprintf(stderr, "failed to initialize the checker\n");
+        goto checker_init;
     };
 
     if (reachard_server_init(&reachard.server, reachard.db, &reachard.env)) {
@@ -105,9 +105,9 @@ main() {
         goto server_init;
     };
 
-    if (reachard_client_start(&reachard.client)) {
-        fprintf(stderr, "failed to start the client\n");
-        goto client_start;
+    if (reachard_checker_start(&reachard.checker)) {
+        fprintf(stderr, "failed to start the checker\n");
+        goto checker_start;
     }
 
     if (reachard_server_start(&reachard.server)) {
@@ -135,13 +135,13 @@ signal_init:
     }
 server_start:
     if (result) {
-        reachard_client_stop(&reachard.client);
+        reachard_checker_stop(&reachard.checker);
     }
-client_start:
+checker_start:
     reachard_server_deinit(&reachard.server);
 server_init:
-    reachard_client_deinit(&reachard.client);
-client_init:
+    reachard_checker_deinit(&reachard.checker);
+checker_init:
 done:
     if (uv_loop_alive(&reachard.loop)) {
         uv_run(&reachard.loop, UV_RUN_DEFAULT);
