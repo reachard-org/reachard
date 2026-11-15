@@ -26,18 +26,19 @@
 #include <client/watcher.h>
 #include <database/database.h>
 
-#include <threads.h>
-
 #include <uv.h>
 
 struct reachard_client {
     struct reachard_client_watcher watcher;
-    uv_loop_t loop;
-    thrd_t thrd;
+    uv_loop_t *loop;
 };
 
 int
-reachard_client_init(struct reachard_client *client, struct reachard_db db);
+reachard_client_init(
+    struct reachard_client *client,
+    uv_loop_t *loop,
+    struct reachard_db db
+);
 
 int
 reachard_client_start(struct reachard_client *client);

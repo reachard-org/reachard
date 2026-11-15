@@ -27,20 +27,16 @@
 #include <database/database.h>
 
 #include <stdio.h>
-#include <threads.h>
 
 #include <uv.h>
 
-// Runs in the main thread
 int
-reachard_client_init(struct reachard_client *client, struct reachard_db db) {
-    if (uv_loop_init(&client->loop)) {
-        fprintf(stderr, "failed to initialize the client loop\n");
-        return 1;
-    }
+reachard_client_init(
+    struct reachard_client *client, uv_loop_t *loop, struct reachard_db db
+) {
+    client->loop = loop;
 
-    if (reachard_client_watcher_init(&client->watcher, db, &client->loop)) {
-        uv_loop_close(&client->loop);
+    if (reachard_client_watcher_init(&client->watcher, db, client->loop)) {
         fprintf(stderr, "failed to initialize the watcher\n");
         return 1;
     }
@@ -48,63 +44,22 @@ reachard_client_init(struct reachard_client *client, struct reachard_db db) {
     return 0;
 }
 
-// Runs in the client's thread
-static int
-start(void *arg) {
-    struct reachard_client *client = arg;
-
-    uv_thread_setname("client");
-
-    reachard_client_watcher_start(&client->watcher);
-
-    uv_run(&client->loop, UV_RUN_DEFAULT);
-
-    fprintf(stderr, "client finished!\n");
-
-    return 0;
-}
-
-// Runs in the main thread
 int
 reachard_client_start(struct reachard_client *client) {
-    if (thrd_create(&client->thrd, start, client)) {
-        fprintf(stderr, "failed to create the client thread\n");
+    if (reachard_client_watcher_start(&client->watcher)) {
+        fprintf(stderr, "failed to start the watcher\n");
         return 1;
-    };
+    }
 
     return 0;
 }
 
-// Runs in the client's thread
-static void
-stop(uv_async_t *async) {
-    struct reachard_client *client = async->data;
-
-    reachard_client_watcher_stop(&client->watcher);
-
-    uv_close((uv_handle_t *)async, 0);
-}
-
-// Runs in the main thread
 void
 reachard_client_stop(struct reachard_client *client) {
-    int loop_alive = uv_loop_alive(&client->loop);
-
-    uv_async_t async;
-    uv_async_init(&client->loop, &async, stop);
-    async.data = client;
-    uv_async_send(&async);
-
-    if (!loop_alive) {
-        uv_run(&client->loop, UV_RUN_DEFAULT);
-    }
-
-    thrd_join(client->thrd, 0);
+    reachard_client_watcher_stop(&client->watcher);
 }
 
-// Runs in the main thread
 void
 reachard_client_deinit(struct reachard_client *client) {
     reachard_client_watcher_deinit(&client->watcher);
-    uv_loop_close(&client->loop);
 }

@@ -95,7 +95,7 @@ main() {
         goto done;
     }
 
-    if (reachard_client_init(&reachard.client, reachard.db)) {
+    if (reachard_client_init(&reachard.client, &reachard.loop, reachard.db)) {
         fprintf(stderr, "failed to initialize the client\n");
         goto client_init;
     };

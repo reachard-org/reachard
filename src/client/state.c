@@ -35,7 +35,6 @@
 // - https://curl.se/libcurl/c/CURLMOPT_TIMERFUNCTION.html
 // - https://everything.curl.dev/transfers/drive/multi-socket.html
 
-// Runs in the main thread
 int
 reachard_client_state_init(
     struct reachard_client_state *state,
@@ -194,7 +193,6 @@ timer_function(CURLM *multi, long timeout_ms, void *statep) {
     return 0;
 }
 
-// Runs in the client's thread
 void
 reachard_client_state_prepare(struct reachard_client_state *state) {
     uv_timer_init(state->loop, &state->timer);
@@ -207,10 +205,10 @@ reachard_client_state_prepare(struct reachard_client_state *state) {
     curl_multi_setopt(state->multi, CURLMOPT_TIMERDATA, state);
 }
 
-// Runs in the client's thread
 void
 reachard_client_state_clear(struct reachard_client_state *state) {
-    // Detach and free all easy handles, thus interrupting all ongoing transfers
+    // Detach and free all easy handles, thus interrupting all ongoing
+    // transfers
     CURL **handles = curl_multi_get_handles(state->multi);
     if (handles) {
         for (int i = 0; handles[i]; i++) {
@@ -228,7 +226,6 @@ reachard_client_state_clear(struct reachard_client_state *state) {
     uv_close((uv_handle_t *)&state->timer, 0);
 }
 
-// Runs in the main thread
 void
 reachard_client_state_deinit(struct reachard_client_state *state) {
     curl_global_cleanup();

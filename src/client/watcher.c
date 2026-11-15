@@ -33,7 +33,6 @@
 #include <uthash.h>
 #include <uv.h>
 
-// Runs in the main thread
 int
 reachard_client_watcher_init(
     struct reachard_client_watcher *watcher,
@@ -50,7 +49,6 @@ reachard_client_watcher_init(
     return 0;
 }
 
-// Runs in the client's thread
 int
 reachard_client_watcher_start(struct reachard_client_watcher *watcher) {
     reachard_client_state_prepare(&watcher->state);
@@ -80,7 +78,6 @@ reachard_client_watcher_start(struct reachard_client_watcher *watcher) {
     return 0;
 }
 
-// Runs in the client's thread
 int
 reachard_client_watcher_add(
     struct reachard_client_watcher *watcher, int id
@@ -103,7 +100,6 @@ reachard_client_watcher_add(
     return 0;
 }
 
-// Runs in the client's thread
 void
 reachard_client_watcher_delete(
     struct reachard_client_watcher *watcher, int id
@@ -117,7 +113,6 @@ reachard_client_watcher_delete(
     }
 }
 
-// Runs in the client's thread
 void
 reachard_client_watcher_stop(struct reachard_client_watcher *watcher) {
     struct reachard_client_target *target, *tmp;
@@ -130,7 +125,6 @@ reachard_client_watcher_stop(struct reachard_client_watcher *watcher) {
     reachard_client_state_clear(&watcher->state);
 }
 
-// Runs in the main thread
 void
 reachard_client_watcher_deinit(struct reachard_client_watcher *watcher) {
     reachard_client_state_deinit(&watcher->state);
