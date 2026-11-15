@@ -29,82 +29,123 @@
 
 #include <signal.h>
 #include <stdio.h>
-#include <unistd.h>
 
-static void
-reachard_interrupt(int sig, siginfo_t *info, void *ucontext) {
-    printf("\rShutting down! [%d]\n", sig);
+#include <uv.h>
+
+struct reachard {
+    uv_loop_t loop;
+    struct reachard_env env;
+    struct reachard_db db;
+    struct reachard_client client;
+    struct reachard_server server;
+};
+
+static int
+run_migrations(struct reachard *reachard) {
+    int result = 1;
+
+    if (reachard_db_connect(&reachard->db)) {
+        fprintf(stderr, "failed to connect to the database\n");
+        goto done;
+    }
+
+    if (reachard_db_migrate(&reachard->db)) {
+        fprintf(stderr, "failed to apply migrations to the database\n");
+        goto db_migrate;
+    }
+
+    result = 0;
+
+db_migrate:
+    reachard_db_disconnect(&reachard->db);
+done:
+    return result;
 }
 
 static void
-reachard_pause() {
-    const struct sigaction act = {
-        .sa_sigaction = &reachard_interrupt,
-        .sa_flags = SA_SIGINFO
-    };
-    sigaction(SIGINT, &act, 0);
-    sigaction(SIGTERM, &act, 0);
+interrupt(uv_signal_t *handle, int signum) {
+    struct reachard *reachard = handle->data;
 
-    pause();
+    printf("\rShutting down! [%d]\n", signum);
+    reachard_client_stop(&reachard->client);
+    reachard_server_stop(&reachard->server);
+
+    uv_close((uv_handle_t *)handle, 0);
 }
 
 int
 main() {
     int result = 1;
 
-    struct reachard_env env;
-    reachard_env_init(&env);
+    struct reachard reachard;
 
-    struct reachard_db db;
-    reachard_db_init(&db, &env);
-
-    if (reachard_db_connect(&db)) {
-        fprintf(stderr, "failed to connect to the database\n");
-        return 1;
+    if (uv_loop_init(&reachard.loop)) {
+        fprintf(stderr, "failed to initialize the event loop");
+        goto done;
     }
 
-    if (reachard_db_migrate(&db)) {
-        fprintf(stderr, "failed to apply migrations to the database\n");
-        reachard_db_disconnect(&db);
-        return 1;
+    if (reachard_env_init(&reachard.env)) {
+        fprintf(stderr, "failed to initialize the environment");
+        goto done;
     }
 
-    reachard_db_disconnect(&db);
+    reachard_db_init(&reachard.db, &reachard.env);
 
-    struct reachard_client client;
-    if (reachard_client_init(&client, db)) {
+    if (run_migrations(&reachard)) {
+        goto done;
+    }
+
+    if (reachard_client_init(&reachard.client, reachard.db)) {
         fprintf(stderr, "failed to initialize the client\n");
-        goto deinit_client;
+        goto client_init;
     };
 
-    struct reachard_server server;
-    if (reachard_server_init(&server, db, &env)) {
+    if (reachard_server_init(&reachard.server, reachard.db, &reachard.env)) {
         fprintf(stderr, "failed to initialize the server\n");
-        goto deinit_server;
+        goto server_init;
     };
 
-    if (reachard_client_start(&client)) {
+    if (reachard_client_start(&reachard.client)) {
         fprintf(stderr, "failed to start the client\n");
-        goto deinit;
+        goto client_start;
     }
 
-    if (reachard_server_start(&server)) {
+    if (reachard_server_start(&reachard.server)) {
         fprintf(stderr, "failed to start the server\n");
-        goto deinit;
+        goto server_start;
     };
 
-    printf("Listening on :%d\n", env.port);
-    reachard_pause();
+    uv_signal_t signal;
+    if (uv_signal_init(&reachard.loop, &signal)) {
+        fprintf(stderr, "failed to initialize a signal handler");
+        goto signal_init;
+    }
 
-    reachard_server_stop(&server);
-    reachard_client_stop(&client);
+    signal.data = &reachard;
+    uv_signal_start_oneshot(&signal, interrupt, SIGINT);
+
+    printf("Listening on :%d\n", reachard.env.port);
+    uv_run(&reachard.loop, UV_RUN_DEFAULT);
 
     result = 0;
 
-deinit:
-deinit_server:
-    reachard_server_deinit(&server);
-deinit_client:
-    reachard_client_deinit(&client);
+signal_init:
+    if (result) {
+        reachard_server_stop(&reachard.server);
+    }
+server_start:
+    if (result) {
+        reachard_client_stop(&reachard.client);
+    }
+client_start:
+    reachard_server_deinit(&reachard.server);
+server_init:
+    reachard_client_deinit(&reachard.client);
+client_init:
+done:
+    if (uv_loop_close(&reachard.loop)) {
+        fprintf(stderr, "failed to close the event loop properly");
+        result = 1;
+    }
     return result;
 }
