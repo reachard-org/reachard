@@ -81,25 +81,25 @@ main() {
 
     if (uv_loop_init(&reachard.loop)) {
         fprintf(stderr, "failed to initialize the event loop");
-        goto done;
+        return 1;
     }
 
     if (reachard_env_init(&reachard.env)) {
         fprintf(stderr, "failed to initialize the environment");
-        goto done;
+        goto close_loop;
     }
 
     reachard_db_init(&reachard.db, &reachard.env);
 
     if (run_migrations(&reachard)) {
-        goto done;
+        goto close_loop;
     }
 
     if (
         reachard_checker_init(&reachard.checker, &reachard.loop, reachard.db)
     ) {
         fprintf(stderr, "failed to initialize the checker\n");
-        goto checker_init;
+        goto close_loop;
     };
 
     if (
@@ -108,23 +108,23 @@ main() {
         )
     ) {
         fprintf(stderr, "failed to initialize the server\n");
-        goto server_init;
+        goto deinit_checker;
     };
 
     if (reachard_checker_start(&reachard.checker)) {
         fprintf(stderr, "failed to start the checker\n");
-        goto checker_start;
+        goto deinit_server;
     }
 
     if (reachard_server_start(&reachard.server)) {
         fprintf(stderr, "failed to start the server\n");
-        goto server_start;
+        goto stop_checker;
     };
 
     uv_signal_t signal;
     if (uv_signal_init(&reachard.loop, &signal)) {
         fprintf(stderr, "failed to initialize a signal handler");
-        goto signal_init;
+        goto stop_server;
     }
 
     signal.data = &reachard;
@@ -135,20 +135,19 @@ main() {
 
     result = 0;
 
-signal_init:
+stop_server:
     if (result) {
         reachard_server_stop(&reachard.server);
     }
-server_start:
+stop_checker:
     if (result) {
         reachard_checker_stop(&reachard.checker);
     }
-checker_start:
+deinit_server:
     reachard_server_deinit(&reachard.server);
-server_init:
+deinit_checker:
     reachard_checker_deinit(&reachard.checker);
-checker_init:
-done:
+close_loop:
     if (uv_loop_alive(&reachard.loop)) {
         uv_run(&reachard.loop, UV_RUN_DEFAULT);
     }
