@@ -95,12 +95,18 @@ main() {
         goto done;
     }
 
-    if (reachard_checker_init(&reachard.checker, &reachard.loop, reachard.db)) {
+    if (
+        reachard_checker_init(&reachard.checker, &reachard.loop, reachard.db)
+    ) {
         fprintf(stderr, "failed to initialize the checker\n");
         goto checker_init;
     };
 
-    if (reachard_server_init(&reachard.server, reachard.db, &reachard.env)) {
+    if (
+        reachard_server_init(
+            &reachard.server, &reachard.loop, reachard.db, &reachard.env
+        )
+    ) {
         fprintf(stderr, "failed to initialize the server\n");
         goto server_init;
     };

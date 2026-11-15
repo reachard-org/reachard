@@ -28,8 +28,13 @@
 
 #include <stdint.h>
 
+#include <uv.h>
+
 struct reachard_server {
     struct reachard_db db;
+    uv_loop_t *loop;
+    uv_poll_t poll;
+    uv_timer_t timer;
     uint16_t port;
     struct MHD_Daemon *daemon;
 };
@@ -37,6 +42,7 @@ struct reachard_server {
 int
 reachard_server_init(
     struct reachard_server *server,
+    uv_loop_t *loop,
     struct reachard_db db,
     struct reachard_env *env
 );

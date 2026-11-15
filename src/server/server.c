@@ -30,15 +30,53 @@
 #include <stdio.h>
 
 #include <microhttpd.h>
+#include <uv.h>
+
+static void
+update_timeout(struct reachard_server *server);
+
+static void
+on_timeout(uv_timer_t *timer) {
+    struct reachard_server *server = timer->data;
+
+    MHD_run(server->daemon);
+    update_timeout(server);
+}
+
+static void
+update_timeout(struct reachard_server *server) {
+    int timeout_ms = MHD_get_timeout_i(server->daemon);
+    if (timeout_ms >= 0) {
+        uv_timer_start(&server->timer, on_timeout, timeout_ms, 0);
+    } else {
+        uv_timer_stop(&server->timer);
+    }
+}
+
+static void
+on_poll(uv_poll_t *poll, int status, int events) {
+    struct reachard_server *server = poll->data;
+
+    if (status < 0) {
+        fprintf(stderr, uv_strerror(status));
+        fprintf(stderr, "failed to poll the server\n");
+        return;
+    }
+
+    MHD_run(server->daemon);
+    update_timeout(server);
+}
 
 int
 reachard_server_init(
     struct reachard_server *server,
+    uv_loop_t *loop,
     struct reachard_db db,
     struct reachard_env *env
 ) {
     server->db = db;
     server->port = env->port;
+    server->loop = loop;
 
     if (reachard_db_connect(&server->db)) {
         fprintf(stderr, "failed to connect to the database\n");
@@ -51,7 +89,7 @@ reachard_server_init(
 int
 reachard_server_start(struct reachard_server *server) {
     server->daemon = MHD_start_daemon(
-        MHD_USE_EPOLL_INTERNAL_THREAD, server->port,
+        MHD_USE_EPOLL, server->port,
         0, 0,
         &reachard_handle, &server->db,
         MHD_OPTION_NOTIFY_COMPLETED, &reachard_handle_complete, 0,
@@ -63,12 +101,60 @@ reachard_server_start(struct reachard_server *server) {
         return 1;
     }
 
+    // MHD created the epoll socket for us and lets us drive it
+    const union MHD_DaemonInfo *info =
+        MHD_get_daemon_info(server->daemon, MHD_DAEMON_INFO_EPOLL_FD);
+    if (!info) {
+        fprintf(stderr, "failed to get the daemon's epoll descriptor\n");
+        goto daemon;
+    }
+
+    // Through libuv, it's one epoll instance polling another. This way, we are
+    // notified whenever the ready list of the MHD's epoll instance is
+    // non-empty, and if it is, we notify the MHD's daemon about it by calling
+    // `MHD_run`. MHD will then call `epoll_wait`, thus consuming events and
+    // emptying the ready list.
+    if (uv_poll_init(server->loop, &server->poll, info->epoll_fd)) {
+        fprintf(stderr, "failed to initialize the server's poll handle\n");
+        goto daemon;
+    }
+    server->poll.data = server;
+
+    // The timer handles timeouts on connections
+    if (uv_timer_init(server->loop, &server->timer)) {
+        fprintf(stderr, "failed to initialize the server's timeout timer\n");
+        goto poll;
+    }
+    server->timer.data = server;
+
+    if (uv_poll_start(&server->poll, UV_READABLE, on_poll)) {
+        fprintf(stderr, "failed to start the server's poll handle\n");
+        goto timer;
+    }
+
+    update_timeout(server);
+
     return 0;
+
+timer:
+    uv_close((uv_handle_t *)&server->timer, 0);
+poll:
+    uv_close((uv_handle_t *)&server->poll, 0);
+daemon:
+    MHD_stop_daemon(server->daemon);
+    return 1;
 }
 
 void
 reachard_server_stop(struct reachard_server *server) {
+    uv_poll_stop(&server->poll);
+    uv_timer_stop(&server->timer);
+
+    // This forcefully shuts down all connections
     MHD_stop_daemon(server->daemon);
+
+    uv_close((uv_handle_t *)&server->poll, 0);
+    uv_close((uv_handle_t *)&server->timer, 0);
 }
 
 void
