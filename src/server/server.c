@@ -58,7 +58,7 @@ on_poll(uv_poll_t *poll, int status, int events) {
     struct reachard_server *server = poll->data;
 
     if (status < 0) {
-        fprintf(stderr, uv_strerror(status));
+        fputs(uv_strerror(status), stderr);
         fprintf(stderr, "failed to poll the server\n");
         return;
     }
