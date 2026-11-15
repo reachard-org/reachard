@@ -40,6 +40,7 @@ reachard_client_init(struct reachard_client *client, struct reachard_db db) {
     }
 
     if (reachard_client_watcher_init(&client->watcher, db, &client->loop)) {
+        uv_loop_close(&client->loop);
         fprintf(stderr, "failed to initialize the watcher\n");
         return 1;
     }
