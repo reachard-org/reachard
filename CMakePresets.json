@@ -3,6 +3,17 @@
   "version": 10,
   "configurePresets": [
     {
+      "name": "release",
+      "displayName": "Release Configuration Preset",
+      "generator": "Ninja",
+      "binaryDir": "build",
+      "installDir": "install",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_C_COMPILER": "gcc"
+      }
+    },
+    {
       "name": "debug",
       "displayName": "Debug Configuration Preset",
       "generator": "Ninja",
