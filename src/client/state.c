@@ -51,6 +51,7 @@ reachard_client_state_init(
     }
 
     if (reachard_db_connect(&state->db)) {
+        curl_global_cleanup();
         fprintf(stderr, "failed to connect to the database\n");
         return 1;
     }
