@@ -64,46 +64,79 @@ add_location_header(
     }
 }
 
-static enum MHD_Result
-reachard_handle_targets_delete(struct reachard_request *request) {
-    struct reachard_db *db = request->cls;
-    struct reachard_request_state *request_state = *request->state;
+static void
+reachard_handle_targets_delete_complete(
+    void *data,
+    enum reachard_db_targets_delete_result result
+) {
+    struct reachard_request *request = data;
 
-    auto result = reachard_db_targets_delete(db, request_state->id);
     switch (result) {
     case REACHARD_DELETE_DELETED:
-        return reachard_respond_plain(request, "", MHD_HTTP_NO_CONTENT);
+        MHD_resume_connection(request->conn);
+        reachard_respond_plain(request, "", MHD_HTTP_NO_CONTENT);
+        return;
     case REACHARD_DELETE_NOT_FOUND:
-        return reachard_respond_plain(request, "", MHD_HTTP_NOT_FOUND);
+        MHD_resume_connection(request->conn);
+        reachard_respond_plain(request, "", MHD_HTTP_NOT_FOUND);
+        return;
     case REACHARD_DELETE_ERROR:
-        return reachard_respond_plain(
+        MHD_resume_connection(request->conn);
+        reachard_respond_plain(
             request,
-            "failed to delete the target",
-            MHD_HTTP_INTERNAL_SERVER_ERROR
+            "failed to delete the target", MHD_HTTP_INTERNAL_SERVER_ERROR
         );
-    };
+        return;
+    }
 
     unreachable();
 }
 
 static enum MHD_Result
-reachard_handle_targets_get(struct reachard_request *request) {
+reachard_handle_targets_delete(struct reachard_request *request) {
     struct reachard_db *db = request->cls;
     struct reachard_request_state *request_state = *request->state;
 
-    struct reachard_db_target target;
-    auto result = reachard_db_targets_get(db, &target, request_state->id);
-    switch (result) {
-    case REACHARD_GET_NOT_FOUND:
-        return reachard_respond_plain(request, "", MHD_HTTP_NOT_FOUND);
-    case REACHARD_GET_ERROR:
+    MHD_suspend_connection(request->conn);
+
+    if (
+        reachard_db_targets_delete(
+            db, request_state->id,
+            reachard_handle_targets_delete_complete, request
+        )
+    ) {
+        MHD_resume_connection(request->conn);
         return reachard_respond_plain(
             request,
-            "failed to get the target",
-            MHD_HTTP_INTERNAL_SERVER_ERROR
+            "failed to delete the target", MHD_HTTP_INTERNAL_SERVER_ERROR
         );
+    }
+
+    return MHD_YES;
+}
+
+static void
+reachard_handle_targets_get_complete(
+    void *data,
+    enum reachard_db_targets_get_result result,
+    struct reachard_db_target target
+) {
+    struct reachard_request *request = data;
+
+    switch (result) {
+    case REACHARD_GET_NOT_FOUND:
+        MHD_resume_connection(request->conn);
+        reachard_respond_plain(request, "", MHD_HTTP_NOT_FOUND);
+        return;
+    case REACHARD_GET_ERROR:
+        MHD_resume_connection(request->conn);
+        reachard_respond_plain(
+            request,
+            "failed to get the target", MHD_HTTP_INTERNAL_SERVER_ERROR
+        );
+        return;
     case REACHARD_GET_FOUND:
-    };
+    }
 
     cJSON *object = cJSON_CreateObject();
     cJSON_AddNumberToObject(object, "id", target.id);
@@ -115,22 +148,49 @@ reachard_handle_targets_get(struct reachard_request *request) {
 
     cJSON_Delete(object);
     reachard_db_target_free(&target);
-    return reachard_respond_json(request, body, MHD_HTTP_OK);
+
+    MHD_resume_connection(request->conn);
+    reachard_respond_json(request, body, MHD_HTTP_OK);
 }
 
 static enum MHD_Result
-reachard_handle_targets_get_all(struct reachard_request *request) {
+reachard_handle_targets_get(struct reachard_request *request) {
     struct reachard_db *db = request->cls;
+    struct reachard_request_state *request_state = *request->state;
 
-    size_t count;
-    struct reachard_db_target *targets;
-    if (reachard_db_targets_get_all(db, &targets, &count)) {
+    MHD_suspend_connection(request->conn);
+
+    if (
+        reachard_db_targets_get(
+            db, request_state->id,
+            reachard_handle_targets_get_complete, request
+        )
+    ) {
+        MHD_resume_connection(request->conn);
         return reachard_respond_plain(
-            request,
-            "failed to get targets",
-            MHD_HTTP_INTERNAL_SERVER_ERROR
+            request, "failed to get the target", MHD_HTTP_INTERNAL_SERVER_ERROR
         );
-    };
+    }
+
+    return MHD_YES;
+}
+
+static void
+reachard_handle_targets_get_all_complete(
+    void *data,
+    int error,
+    struct reachard_db_target *targets,
+    size_t count
+) {
+    struct reachard_request *request = data;
+
+    if (error) {
+        MHD_resume_connection(request->conn);
+        reachard_respond_plain(
+            request, "failed to get targets", MHD_HTTP_INTERNAL_SERVER_ERROR
+        );
+        return;
+    }
 
     cJSON *array = cJSON_CreateArray();
     for (size_t i = 0; i < count; i++) {
@@ -146,7 +206,47 @@ reachard_handle_targets_get_all(struct reachard_request *request) {
 
     cJSON_Delete(array);
     reachard_db_targets_free(targets, count);
-    return reachard_respond_json(request, body, MHD_HTTP_OK);
+
+    MHD_resume_connection(request->conn);
+    reachard_respond_json(request, body, MHD_HTTP_OK);
+}
+
+static enum MHD_Result
+reachard_handle_targets_get_all(struct reachard_request *request) {
+    struct reachard_db *db = request->cls;
+
+    MHD_suspend_connection(request->conn);
+
+    if (
+        reachard_db_targets_get_all(
+            db,
+            reachard_handle_targets_get_all_complete, request
+        )
+    ) {
+        MHD_resume_connection(request->conn);
+        return reachard_respond_plain(
+            request, "failed to get targets", MHD_HTTP_INTERNAL_SERVER_ERROR
+        );
+    }
+
+    return MHD_YES;
+}
+
+static void
+reachard_handle_targets_patch_complete(void *data, int error) {
+    struct reachard_request *request = data;
+
+    if (error) {
+        MHD_resume_connection(request->conn);
+        reachard_respond_plain(
+            request,
+            "failed to update the target", MHD_HTTP_INTERNAL_SERVER_ERROR
+        );
+        return;
+    }
+
+    MHD_resume_connection(request->conn);
+    reachard_respond_plain(request, "", MHD_HTTP_NO_CONTENT);
 }
 
 static enum MHD_Result
@@ -213,20 +313,50 @@ reachard_handle_targets_patch(struct reachard_request *request) {
         }
     }
 
+    MHD_suspend_connection(request->conn);
+
     if (
         reachard_db_targets_update(
-            db, target, target_mask, request_state->id
+            db, target, target_mask, request_state->id,
+            reachard_handle_targets_patch_complete, request
         )
     ) {
         cJSON_Delete(object);
+        MHD_resume_connection(request->conn);
         return reachard_respond_plain(
             request,
             "failed to update the target", MHD_HTTP_INTERNAL_SERVER_ERROR
         );
-    };
+    }
 
     cJSON_Delete(object);
-    return reachard_respond_plain(request, "", MHD_HTTP_NO_CONTENT);
+    return MHD_YES;
+}
+
+static void
+reachard_handle_targets_post_complete(void *data, int error, int id) {
+    struct reachard_request *request = data;
+
+    if (error) {
+        MHD_resume_connection(request->conn);
+        reachard_respond_plain(
+            request,
+            "failed to add the target", MHD_HTTP_INTERNAL_SERVER_ERROR
+        );
+        return;
+    }
+
+    cJSON *object = cJSON_CreateObject();
+    cJSON_AddNumberToObject(object, "id", id);
+    char *body = cJSON_PrintUnformatted(object);
+    cJSON_Delete(object);
+
+    struct reachard_response response;
+    reachard_response_prepare_json(&response, body, MHD_HTTP_CREATED);
+    add_location_header(request, &response, id);
+
+    MHD_resume_connection(request->conn);
+    reachard_respond(request, &response);
 }
 
 static enum MHD_Result
@@ -281,26 +411,55 @@ reachard_handle_targets_post(struct reachard_request *request) {
         target.interval = item->valueint;
     }
 
-    int id;
-    if (reachard_db_targets_add(db, target, &id)) {
+    MHD_suspend_connection(request->conn);
+
+    if (
+        reachard_db_targets_add(
+            db, target,
+            reachard_handle_targets_post_complete, request
+        )
+    ) {
         cJSON_Delete(object);
+        MHD_resume_connection(request->conn);
         return reachard_respond_plain(
             request,
-            "failed to add the target",
-            MHD_HTTP_INTERNAL_SERVER_ERROR
+            "failed to add the target", MHD_HTTP_INTERNAL_SERVER_ERROR
         );
     }
-    cJSON_Delete(object);
 
-    object = cJSON_CreateObject();
-    cJSON_AddNumberToObject(object, "id", id);
-    char *body = cJSON_PrintUnformatted(object);
     cJSON_Delete(object);
+    return MHD_YES;
+}
+
+static void
+reachard_handle_targets_put_complete(
+    void *data,
+    enum reachard_db_targets_replace_result result
+) {
+    struct reachard_request *request = data;
+    struct reachard_request_state *request_state = *request->state;
+
+    switch (result) {
+    case REACHARD_REPLACE_REPLACED:
+        MHD_resume_connection(request->conn);
+        reachard_respond_plain(request, "", MHD_HTTP_NO_CONTENT);
+        break;
+    case REACHARD_REPLACE_ERROR:
+        MHD_resume_connection(request->conn);
+        reachard_respond_plain(
+            request,
+            "failed to replace the target", MHD_HTTP_INTERNAL_SERVER_ERROR
+        );
+        break;
+    case REACHARD_REPLACE_INSERTED:
+    }
 
     struct reachard_response response;
-    reachard_response_prepare_json(&response, body, MHD_HTTP_CREATED);
-    add_location_header(request, &response, id);
-    return reachard_respond(request, &response);
+    reachard_response_prepare_plain(&response, "", MHD_HTTP_CREATED);
+    add_location_header(request, &response, request_state->id);
+
+    MHD_resume_connection(request->conn);
+    reachard_respond(request, &response);
 }
 
 static enum MHD_Result
@@ -363,26 +522,24 @@ reachard_handle_targets_put(struct reachard_request *request) {
     }
     target.up = cJSON_IsTrue(item);
 
-    auto result = reachard_db_targets_replace(db, target, request_state->id);
-    cJSON_Delete(object);
+    MHD_suspend_connection(request->conn);
 
-    switch (result) {
-    case REACHARD_REPLACE_INSERTED:
-        struct reachard_response response;
-        reachard_response_prepare_plain(&response, "", MHD_HTTP_CREATED);
-        add_location_header(request, &response, request_state->id);
-        return reachard_respond(request, &response);
-    case REACHARD_REPLACE_REPLACED:
-        return reachard_respond_plain(request, "", MHD_HTTP_NO_CONTENT);
-    case REACHARD_REPLACE_ERROR:
+    if (
+        reachard_db_targets_replace(
+            db, target, request_state->id,
+            reachard_handle_targets_put_complete, request
+        )
+    ) {
+        cJSON_Delete(object);
+        MHD_resume_connection(request->conn);
         return reachard_respond_plain(
             request,
-            "failed to replace the target",
-            MHD_HTTP_INTERNAL_SERVER_ERROR
+            "failed to replace the target", MHD_HTTP_INTERNAL_SERVER_ERROR
         );
     }
 
-    unreachable();
+    cJSON_Delete(object);
+    return MHD_YES;
 }
 
 enum MHD_Result

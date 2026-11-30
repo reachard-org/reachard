@@ -144,7 +144,6 @@ stop_checker:
         reachard_checker_stop(&reachard.checker);
     }
 deinit_server:
-    reachard_server_deinit(&reachard.server);
 deinit_checker:
     reachard_checker_deinit(&reachard.checker);
 close_loop:

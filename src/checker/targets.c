@@ -34,7 +34,14 @@
 #include <uv.h>
 
 static void
-transfer_complete(struct reachard_checker_transfer *transfer) {
+on_db_update(void *data, int error) {
+    if (error) {
+        fputs("failed to update the status of a target\n", stderr);
+    }
+}
+
+static void
+on_transfer_complete(struct reachard_checker_transfer *transfer) {
     struct reachard_checker_target *target =
         (struct reachard_checker_target *)transfer->data;
     struct reachard_db *db = &target->state->db;
@@ -72,10 +79,11 @@ transfer_complete(struct reachard_checker_transfer *transfer) {
 
         if (
             reachard_db_targets_update(
-                db, db_target, db_target_mask, target->id
+                db, db_target, db_target_mask, target->id,
+                on_db_update, 0
             )
         ) {
-            fprintf(stderr, "failed to update the status of a target\n");
+            fputs("failed to update the status of a target\n", stderr);
         };
     }
 
@@ -83,31 +91,37 @@ transfer_complete(struct reachard_checker_transfer *transfer) {
 }
 
 static void
-target_check(uv_timer_t *timer) {
-    struct reachard_checker_target *target =
-        (struct reachard_checker_target *)timer;
-
+on_db_get(
+    void *data,
+    enum reachard_db_targets_get_result result,
+    struct reachard_db_target db_target
+) {
+    struct reachard_checker_target *target = data;
     struct reachard_checker_state *state = target->state;
 
-    struct reachard_db_target db_target;
-    if (reachard_db_targets_get(&state->db, &db_target, target->id)) {
+    switch (result) {
+    case REACHARD_GET_NOT_FOUND:
         fprintf(
             stderr,
             "tried to run the timer on a non-existing target with id %d\n",
             target->id
         );
         return;
+    case REACHARD_GET_ERROR:
+        fputs("failed to get the target from the database\n", stderr);
+        return;
+    case REACHARD_GET_FOUND:
     }
 
     struct reachard_checker_transfer *transfer =
         malloc(sizeof(struct reachard_checker_transfer));
     if (!transfer) {
-        fprintf(stderr, "failed to allocate memory for a transfer\n");
+        fputs("failed to allocate memory for a transfer\n", stderr);
         reachard_db_target_free(&db_target);
         return;
     }
 
-    transfer->complete = transfer_complete;
+    transfer->complete = on_transfer_complete;
     transfer->data = target;
 
     CURL *easy = curl_easy_init();
@@ -118,6 +132,23 @@ target_check(uv_timer_t *timer) {
     curl_multi_add_handle(state->multi, easy);
 
     reachard_db_target_free(&db_target);
+}
+
+static void
+on_tick(uv_timer_t *timer) {
+    struct reachard_checker_target *target =
+        (struct reachard_checker_target *)timer;
+
+    struct reachard_checker_state *state = target->state;
+
+    if (
+        reachard_db_targets_get(
+            &state->db, target->id,
+            on_db_get, target
+        )
+    ) {
+        fputs("failed to get the target from the database\n", stderr);
+    }
 }
 
 int
@@ -139,7 +170,7 @@ reachard_checker_target_init(
     uv_timer_init(state->loop, &(*target)->timer);
 
     int interval_ms = db_target->interval * 1000;
-    uv_timer_start(&(*target)->timer, target_check, 0, interval_ms);
+    uv_timer_start(&(*target)->timer, on_tick, 0, interval_ms);
 
     return 0;
 }

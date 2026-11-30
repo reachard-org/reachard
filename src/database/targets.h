@@ -51,11 +51,18 @@ reachard_db_target_free(struct reachard_db_target *target);
 void
 reachard_db_targets_free(struct reachard_db_target *targets, size_t count);
 
+typedef void (*reachard_db_targets_add_callback)(
+    void *data,
+    int error,
+    int id
+);
+
 int
 reachard_db_targets_add(
     struct reachard_db *db,
     struct reachard_db_target target,
-    int *id
+    reachard_db_targets_add_callback callback,
+    void *data
 );
 
 enum reachard_db_targets_delete_result {
@@ -64,8 +71,18 @@ enum reachard_db_targets_delete_result {
     REACHARD_DELETE_ERROR
 };
 
-enum reachard_db_targets_delete_result
-reachard_db_targets_delete(struct reachard_db *db, const int id);
+typedef void (*reachard_db_targets_delete_callback)(
+    void *data,
+    enum reachard_db_targets_delete_result result
+);
+
+int
+reachard_db_targets_delete(
+    struct reachard_db *db,
+    int id,
+    reachard_db_targets_delete_callback callback,
+    void *data
+);
 
 enum reachard_db_targets_get_result {
     REACHARD_GET_FOUND,
@@ -73,18 +90,32 @@ enum reachard_db_targets_get_result {
     REACHARD_GET_ERROR
 };
 
-enum reachard_db_targets_get_result
+typedef void (*reachard_db_targets_get_callback)(
+    void *data,
+    enum reachard_db_targets_get_result result,
+    struct reachard_db_target target
+);
+
+int
 reachard_db_targets_get(
     struct reachard_db *db,
-    struct reachard_db_target *target,
-    int id
+    int id,
+    reachard_db_targets_get_callback callback,
+    void *data
+);
+
+typedef void (*reachard_db_targets_get_all_callback)(
+    void *data,
+    int error,
+    struct reachard_db_target *targets,
+    size_t count
 );
 
 int
 reachard_db_targets_get_all(
     struct reachard_db *db,
-    struct reachard_db_target **targets,
-    size_t *count
+    reachard_db_targets_get_all_callback callback,
+    void *data
 );
 
 enum reachard_db_targets_replace_result {
@@ -93,11 +124,23 @@ enum reachard_db_targets_replace_result {
     REACHARD_REPLACE_ERROR
 };
 
-enum reachard_db_targets_replace_result
+typedef void (*reachard_db_targets_replace_callback)(
+    void *data,
+    enum reachard_db_targets_replace_result result
+);
+
+int
 reachard_db_targets_replace(
     struct reachard_db *db,
     struct reachard_db_target target,
-    int id
+    int id,
+    reachard_db_targets_replace_callback callback,
+    void *data
+);
+
+typedef void (*reachard_db_targets_update_callback)(
+    void *data,
+    int error
 );
 
 int
@@ -105,5 +148,7 @@ reachard_db_targets_update(
     struct reachard_db *db,
     struct reachard_db_target target,
     struct reachard_db_target_mask mask,
-    int id
+    int id,
+    reachard_db_targets_update_callback callback,
+    void *data
 );

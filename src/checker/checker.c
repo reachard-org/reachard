@@ -29,6 +29,7 @@
 #include <database/targets.h>
 
 #include <stdio.h>
+#include <stdlib.h>
 
 #include <uthash.h>
 #include <uv.h>
@@ -49,15 +50,18 @@ reachard_checker_init(
     return 0;
 }
 
-int
-reachard_checker_start(struct reachard_checker *checker) {
-    reachard_checker_state_prepare(&checker->state);
+static void
+reachard_checker_start_complete(
+    void *data,
+    int error,
+    struct reachard_db_target *db_targets,
+    size_t count
+) {
+    struct reachard_checker *checker = data;
 
-    struct reachard_db_target *db_targets;
-    size_t count;
-    if (reachard_db_targets_get_all(&checker->state.db, &db_targets, &count)) {
-        fprintf(stderr, "failed to get targets from the database\n");
-        return 1;
+    if (error) {
+        fputs("failed to get targets from the database\n", stderr);
+        return;
     }
 
     struct reachard_checker_target *target;
@@ -67,36 +71,98 @@ reachard_checker_start(struct reachard_checker *checker) {
                 &checker->state, &target, &db_targets[i]
             )
         ) {
-            fprintf(stderr, "failed to initialize a target");
-            reachard_db_targets_free(db_targets, count);
-            return 1;
-        };
+            fputs("failed to initialize a target\n", stderr);
+            break;
+        }
         HASH_ADD_INT(checker->targets, id, target);
     }
 
     reachard_db_targets_free(db_targets, count);
+}
+
+int
+reachard_checker_start(struct reachard_checker *checker) {
+    reachard_checker_state_prepare(&checker->state);
+
+    if (
+        reachard_db_targets_get_all(
+            &checker->state.db,
+            reachard_checker_start_complete, checker
+        )
+    ) {
+        fputs("failed to get targets from the database\n", stderr);
+        return 1;
+    }
+
     return 0;
+}
+
+struct reachard_db_targets_add_context {
+    struct reachard_checker *checker;
+    int id;
+};
+
+static void
+reachard_checker_add_complete(
+    void *data,
+    enum reachard_db_targets_get_result result,
+    struct reachard_db_target db_target
+) {
+    struct reachard_db_targets_add_context *context = data;
+
+    switch (result) {
+    case REACHARD_GET_NOT_FOUND:
+        fprintf(
+            stderr,
+            "tried to add a non-existing target with id %d\n", context->id
+        );
+        return;
+    case REACHARD_GET_ERROR:
+        fputs("failed to get the target from the database\n", stderr);
+        return;
+    case REACHARD_GET_FOUND:
+    }
+
+    struct reachard_checker_target *target;
+    if (
+        reachard_checker_target_init(
+            &context->checker->state, &target, &db_target
+        )
+    ) {
+        fputs("failed to initialize a target\n", stderr);
+        return;
+    }
+
+    HASH_ADD_INT(context->checker->targets, id, target);
+
+    reachard_db_target_free(&db_target);
+    free(context);
 }
 
 int
 reachard_checker_add(
     struct reachard_checker *checker, int id
 ) {
-    struct reachard_db_target db_target;
-    if (reachard_db_targets_get(&checker->state.db, &db_target, id)) {
-        fprintf(stderr, "failed to get the target from the database\n");
+    struct reachard_db_targets_add_context *context = malloc(sizeof(*context));
+    if (!context) {
+        fputs("failed to allocate the context\n", stderr);
+        return 1;
+    }
+
+    context->checker = checker;
+    context->id = id;
+
+    if (
+        reachard_db_targets_get(
+            &checker->state.db, id,
+            reachard_checker_add_complete, context
+        )
+    ) {
+        fputs("failed to get the target from the database\n", stderr);
+        free(context);
         return 1;
     };
 
-    struct reachard_checker_target *target;
-    if (reachard_checker_target_init(&checker->state, &target, &db_target)) {
-        fprintf(stderr, "failed to initialize a target\n");
-        reachard_db_target_free(&db_target);
-        return 1;
-    }
-    HASH_ADD_INT(checker->targets, id, target);
-
-    reachard_db_target_free(&db_target);
     return 0;
 }
 

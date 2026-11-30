@@ -52,6 +52,3 @@ reachard_server_start(struct reachard_server *server);
 
 void
 reachard_server_stop(struct reachard_server *server);
-
-void
-reachard_server_deinit(struct reachard_server *server);

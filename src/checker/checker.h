@@ -45,14 +45,10 @@ int
 reachard_checker_start(struct reachard_checker *checker);
 
 int
-reachard_checker_add(
-    struct reachard_checker *checker, int id
-);
+reachard_checker_add(struct reachard_checker *checker, int id);
 
 void
-reachard_checker_delete(
-    struct reachard_checker *checker, int id
-);
+reachard_checker_delete(struct reachard_checker *checker, int id);
 
 void
 reachard_checker_stop(struct reachard_checker *checker);

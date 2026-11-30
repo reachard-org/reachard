@@ -57,156 +57,350 @@ reachard_db_target_free(struct reachard_db_target *target) {
 
 void
 reachard_db_targets_free(struct reachard_db_target *targets, size_t count) {
-    for (size_t i = 0; i < count; i++) {
-        reachard_db_target_free(&targets[i]);
+    if (targets) {
+        for (size_t i = 0; i < count; i++) {
+            reachard_db_target_free(&targets[i]);
+        }
+        free(targets);
     }
-    free(targets);
+}
+
+struct reachard_db_targets_add_context {
+    reachard_db_targets_add_callback callback;
+    void *data;
+};
+
+static void
+reachard_db_targets_add_complete(
+    struct reachard_db *db, PGresult *res, void *data
+) {
+    struct reachard_db_targets_add_context *context = data;
+
+    int error = 0;
+    int id = 0;
+
+    if (PQresultStatus(res) != PGRES_TUPLES_OK) {
+        fputs(PQresultErrorMessage(res), stderr);
+        fputs("failed to run the insert query\n", stderr);
+        error = 1;
+        goto done;
+    }
+
+    id = parse_number(res, 0, 0);
+
+done:
+    context->callback(context->data, error, id);
+
+    free(context);
 }
 
 int
 reachard_db_targets_add(
     struct reachard_db *db,
     struct reachard_db_target target,
-    int *id
+    reachard_db_targets_add_callback callback,
+    void *data
 ) {
-    PGresult *res = 0;
+    struct reachard_db_targets_add_context *context = malloc(sizeof(*context));
+    if (!context) {
+        fprintf(stderr, "failed to allocate the context\n");
+        return 1;
+    }
+
+    context->callback = callback;
+    context->data = data;
 
     char interval[REACHARD_INT_STR_LEN];
     snprintf(interval, sizeof(interval), "%d", target.interval);
 
-    const char *paramValues[] = {target.name, target.url, interval};
-    const size_t paramValuesN = sizeof(paramValues) / sizeof(paramValues[0]);
+    const char *params[] = {target.name, target.url, interval};
+    const int nparams = sizeof(params) / sizeof(params[0]);
 
-    res = PQexecParams(
-        db->conn, "INSERT INTO targets\n"
-                  "VALUES (DEFAULT, $1, $2, $3, DEFAULT)\n"
-                  "RETURNING id",
-        paramValuesN, 0, paramValues, 0, 0, 0
-    );
-    if (PQresultStatus(res) != PGRES_TUPLES_OK) {
-        fprintf(stderr, "%s", PQresultErrorMessage(res));
-        fprintf(stderr, "failed to run the insert query\n");
-        PQclear(res);
+    if (
+        reachard_db_query(
+            db, "INSERT INTO targets\n"
+                "VALUES (DEFAULT, $1, $2, $3, DEFAULT)\n"
+                "RETURNING id",
+            nparams, params,
+            reachard_db_targets_add_complete, context
+        )
+    ) {
+        fputs("failed to initiate an add query\n", stderr);
+        free(context);
         return 1;
     }
 
-    *id = parse_number(res, 0, 0);
-
-    PQclear(res);
     return 0;
 }
 
-enum reachard_db_targets_delete_result
-reachard_db_targets_delete(struct reachard_db *db, const int id) {
-    PGresult *res = 0;
+struct reachard_handle_targets_delete_context {
+    reachard_db_targets_delete_callback callback;
+    void *data;
+};
 
-    char id_str[REACHARD_INT_STR_LEN];
-    snprintf(id_str, sizeof(id_str), "%d", id);
+static void
+reachard_handle_targets_delete_complete(
+    struct reachard_db *db, PGresult *res, void *data
+) {
+    struct reachard_handle_targets_delete_context *context = data;
 
-    const char *paramValues[1] = {id_str};
-    res = PQexecParams(
-        db->conn, "DELETE FROM targets WHERE id = $1",
-        1, 0, paramValues, 0, 0, 0
-    );
+    enum reachard_db_targets_delete_result result;
+
     if (PQresultStatus(res) != PGRES_COMMAND_OK) {
-        fprintf(stderr, "%s", PQresultErrorMessage(res));
-        fprintf(stderr, "failed to run the delete query\n");
-        PQclear(res);
-        return REACHARD_DELETE_ERROR;
+        fputs(PQresultErrorMessage(res), stderr);
+        fputs("failed to run the delete query\n", stderr);
+        result = REACHARD_DELETE_ERROR;
+        goto done;
     }
 
     char *affected_rows_str = PQcmdTuples(res);
     int affected_rows = atoi(affected_rows_str);
-    PQclear(res);
 
     if (affected_rows) {
-        return REACHARD_DELETE_DELETED;
+        result = REACHARD_DELETE_DELETED;
     } else {
-        return REACHARD_DELETE_NOT_FOUND;
+        result = REACHARD_DELETE_NOT_FOUND;
     }
+
+done:
+    context->callback(context->data, result);
+    free(context);
 }
 
-enum reachard_db_targets_get_result
-reachard_db_targets_get(
+int
+reachard_db_targets_delete(
     struct reachard_db *db,
-    struct reachard_db_target *target,
-    int id
+    int id,
+    reachard_db_targets_delete_callback callback,
+    void *data
 ) {
-    PGresult *res = 0;
+    struct reachard_handle_targets_delete_context *context =
+        malloc(sizeof(*context));
+    if (!context) {
+        fputs("failed to allocate the context\n", stderr);
+        return 1;
+    }
+
+    context->callback = callback;
+    context->data = data;
 
     char id_str[REACHARD_INT_STR_LEN];
     snprintf(id_str, sizeof(id_str), "%d", id);
 
-    const char *paramValues[1] = {id_str};
-    res = PQexecParams(
-        db->conn, "SELECT * FROM targets WHERE id = $1",
-        1, 0, paramValues, 0, 0, 0
-    );
+    const char *params[] = {id_str};
+
+    if (
+        reachard_db_query(
+            db, "DELETE FROM targets WHERE id = $1",
+            1, params,
+            reachard_handle_targets_delete_complete, context
+        )
+    ) {
+        free(context);
+        return 1;
+    }
+
+    return 0;
+}
+
+struct reachard_db_targets_get_context {
+    reachard_db_targets_get_callback callback;
+    void *data;
+};
+
+static void
+reachard_db_targets_get_complete(
+    struct reachard_db *db, PGresult *res, void *data
+) {
+    struct reachard_db_targets_get_context *context = data;
+
+    enum reachard_db_targets_get_result result;
+    struct reachard_db_target target = {0};
+
     if (PQresultStatus(res) != PGRES_TUPLES_OK) {
-        fprintf(stderr, "%s", PQresultErrorMessage(res));
-        fprintf(stderr, "failed to run the select query\n");
-        PQclear(res);
-        return REACHARD_GET_ERROR;
+        fputs(PQresultErrorMessage(res), stderr);
+        fputs("failed to run the select query\n", stderr);
+        result = REACHARD_GET_ERROR;
+        goto done;
     }
 
     const int ntargets = PQntuples(res);
     if (!ntargets) {
-        PQclear(res);
-        return REACHARD_GET_NOT_FOUND;
+        result = REACHARD_GET_NOT_FOUND;
+        goto done;
     }
 
-    parse_target(target, res, 0);
+    parse_target(&target, res, 0);
+    result = REACHARD_GET_FOUND;
 
-    PQclear(res);
-    return REACHARD_GET_FOUND;
+done:
+    context->callback(context->data, result, target);
+
+    free(context);
+}
+
+int
+reachard_db_targets_get(
+    struct reachard_db *db,
+    int id,
+    reachard_db_targets_get_callback callback,
+    void *data
+) {
+    struct reachard_db_targets_get_context *context = malloc(sizeof(*context));
+    if (!context) {
+        fputs("failed to allocate the context\n", stderr);
+        return 1;
+    }
+
+    context->callback = callback;
+    context->data = data;
+
+    char id_str[REACHARD_INT_STR_LEN];
+    snprintf(id_str, sizeof(id_str), "%d", id);
+
+    const char *params[] = {id_str};
+
+    if (
+        reachard_db_query(
+            db, "SELECT * FROM targets WHERE id = $1",
+            1, params,
+            reachard_db_targets_get_complete, context
+        )
+    ) {
+        fputs("failed to initiate a get query\n", stderr);
+        free(context);
+        return 1;
+    }
+
+    return 0;
+}
+
+struct reachard_db_targets_get_all_context {
+    reachard_db_targets_get_all_callback callback;
+    void *data;
+};
+
+static void
+reachard_db_targets_get_all_complete(
+    struct reachard_db *db, PGresult *res, void *data
+) {
+    struct reachard_db_targets_get_all_context *context = data;
+
+    int error = 0;
+    struct reachard_db_target *targets = 0;
+    size_t count = 0;
+
+    if (PQresultStatus(res) != PGRES_TUPLES_OK) {
+        fputs(PQresultErrorMessage(res), stderr);
+        fputs("failed to run the select query\n", stderr);
+        error = 1;
+        goto done;
+    }
+
+    int ntargets = PQntuples(res);
+    if (!ntargets) {
+        goto done;
+    }
+
+    targets = calloc(ntargets, sizeof(struct reachard_db_target));
+    if (!targets) {
+        fputs("failed to allocate memory for targets\n", stderr);
+        error = 1;
+        goto done;
+    }
+
+    count = ntargets;
+    for (int i = 0; i < ntargets; i++) {
+        parse_target(&targets[i], res, i);
+    }
+
+done:
+    context->callback(context->data, error, targets, count);
+
+    free(context);
 }
 
 int
 reachard_db_targets_get_all(
     struct reachard_db *db,
-    struct reachard_db_target **targets,
-    size_t *count
+    reachard_db_targets_get_all_callback callback,
+    void *data
 ) {
-    PGresult *res = 0;
-
-    res = PQexec(db->conn, "SELECT * FROM targets ORDER BY id");
-    if (PQresultStatus(res) != PGRES_TUPLES_OK) {
-        fprintf(stderr, "%s", PQresultErrorMessage(res));
-        fprintf(stderr, "failed to run the select query\n");
-        PQclear(res);
+    struct reachard_db_targets_get_all_context *context =
+        malloc(sizeof(*context));
+    if (!context) {
+        fputs("failed to allocate the context\n", stderr);
         return 1;
     }
 
-    const int ntargets = PQntuples(res);
-    if (!ntargets) {
-        *targets = 0;
-        *count = 0;
-        PQclear(res);
-        return 0;
-    }
+    context->callback = callback;
+    context->data = data;
 
-    *count = ntargets;
-    *targets = calloc(ntargets, sizeof(struct reachard_db_target));
-    if (!*targets) {
-        fprintf(stderr, "failed to allocate memory for targets\n");
+    if (
+        reachard_db_query(
+            db, "SELECT * FROM targets ORDER BY id",
+            0, 0,
+            reachard_db_targets_get_all_complete, context
+        )
+    ) {
+        fputs("failed to initiate a get all query\n", stderr);
+        free(context);
         return 1;
     }
 
-    for (int i = 0; i < ntargets; i++) {
-        parse_target(&(*targets)[i], res, i);
-    }
-
-    PQclear(res);
     return 0;
 }
 
-enum reachard_db_targets_replace_result
+struct reachard_db_targets_replace_context {
+    reachard_db_targets_replace_callback callback;
+    void *data;
+};
+
+static void
+reachard_db_targets_replace_complete(
+    struct reachard_db *db, PGresult *res, void *data
+) {
+    struct reachard_db_targets_replace_context *context = data;
+
+    enum reachard_db_targets_replace_result result;
+
+    if (PQresultStatus(res) != PGRES_TUPLES_OK) {
+        fputs(PQresultErrorMessage(res), stderr);
+        fputs("failed to run the upsert query\n", stderr);
+        result = REACHARD_REPLACE_ERROR;
+        goto done;
+    }
+
+    bool inserted = parse_boolean(res, 0, 0);
+    if (inserted) {
+        result = REACHARD_REPLACE_INSERTED;
+    } else {
+        result = REACHARD_REPLACE_REPLACED;
+    }
+
+done:
+    context->callback(context->data, result);
+
+    free(context);
+}
+
+int
 reachard_db_targets_replace(
     struct reachard_db *db,
     struct reachard_db_target target,
-    int id
+    int id,
+    reachard_db_targets_replace_callback callback,
+    void *data
 ) {
-    PGresult *res = 0;
+    struct reachard_db_targets_replace_context *context =
+        malloc(sizeof(*context));
+    if (!context) {
+        fputs("failed to allocate the context\n", stderr);
+        return 1;
+    }
+
+    context->callback = callback;
+    context->data = data;
 
     char id_str[REACHARD_INT_STR_LEN];
     snprintf(id_str, sizeof(id_str), "%d", id);
@@ -216,38 +410,55 @@ reachard_db_targets_replace(
 
     char *up_str = target.up ? "t" : "f";
 
-    const char *paramValues[] = {
+    const char *params[] = {
         id_str, target.name, target.url, interval_str, up_str
     };
-    const size_t paramValuesN = sizeof(paramValues) / sizeof(paramValues[0]);
+    const int nparams = sizeof(params) / sizeof(params[0]);
 
-    res = PQexecParams(
-        db->conn, "INSERT INTO targets\n"
-                  "VALUES ($1, $2, $3, $4, $5)\n"
-                  "ON CONFLICT (id)\n"
-                  "DO UPDATE SET\n"
-                  "    name = EXCLUDED.name,\n"
-                  "    url = EXCLUDED.url,\n"
-                  "    interval = EXCLUDED.interval,\n"
-                  "    up = EXCLUDED.up\n"
-                  "RETURNING (xmax = 0)",
-        paramValuesN, 0, paramValues, 0, 0, 0
-    );
-    if (PQresultStatus(res) != PGRES_TUPLES_OK) {
-        fprintf(stderr, "%s", PQresultErrorMessage(res));
-        fprintf(stderr, "failed to run the upsert query\n");
-        PQclear(res);
-        return REACHARD_REPLACE_ERROR;
+    if (
+        reachard_db_query(
+            db, "INSERT INTO targets\n"
+                "VALUES ($1, $2, $3, $4, $5)\n"
+                "ON CONFLICT (id)\n"
+                "DO UPDATE SET\n"
+                "    name = EXCLUDED.name,\n"
+                "    url = EXCLUDED.url,\n"
+                "    interval = EXCLUDED.interval,\n"
+                "    up = EXCLUDED.up\n"
+                "RETURNING (xmax = 0)",
+            nparams, params,
+            reachard_db_targets_replace_complete, context
+        )
+    ) {
+        free(context);
+        return 1;
     }
 
-    bool inserted = parse_boolean(res, 0, 0);
-    PQclear(res);
+    return 0;
+}
 
-    if (inserted) {
-        return REACHARD_REPLACE_INSERTED;
-    } else {
-        return REACHARD_REPLACE_REPLACED;
+struct reachard_db_targets_update_context {
+    reachard_db_targets_update_callback callback;
+    void *data;
+};
+
+static void
+reachard_db_targets_update_complete(
+    struct reachard_db *db, PGresult *res, void *data
+) {
+    struct reachard_db_targets_update_context *context = data;
+
+    int error = 0;
+
+    if (PQresultStatus(res) != PGRES_COMMAND_OK) {
+        fputs(PQresultErrorMessage(res), stderr);
+        fputs("failed to run the update query\n", stderr);
+        error = 1;
     }
+
+    context->callback(context->data, error);
+
+    free(context);
 }
 
 int
@@ -255,9 +466,19 @@ reachard_db_targets_update(
     struct reachard_db *db,
     struct reachard_db_target target,
     struct reachard_db_target_mask target_mask,
-    int id
+    int id,
+    reachard_db_targets_update_callback callback,
+    void *data
 ) {
-    PGresult *res = 0;
+    struct reachard_db_targets_update_context *context =
+        malloc(sizeof(*context));
+    if (!context) {
+        fputs("failed to allocate the context\n", stderr);
+        return 1;
+    }
+
+    context->callback = callback;
+    context->data = data;
 
     char id_str[REACHARD_INT_STR_LEN];
     snprintf(id_str, sizeof(id_str), "%d", id);
@@ -284,27 +505,26 @@ reachard_db_targets_update(
         up_str = target.up ? "t" : "f";
     }
 
-    const char *paramValues[] = {
+    const char *params[] = {
         id_str, name_str, url_str, interval_str, up_str
     };
-    const size_t paramValuesN = sizeof(paramValues) / sizeof(paramValues[0]);
+    const int nparams = sizeof(params) / sizeof(params[0]);
 
-    res = PQexecParams(
-        db->conn, "UPDATE targets SET\n"
-                  "    name = COALESCE($2, name),\n"
-                  "    url = COALESCE($3, url),\n"
-                  "    interval = COALESCE($4, interval),\n"
-                  "    up = COALESCE($5, up)\n"
-                  "WHERE id = $1",
-        paramValuesN, 0, paramValues, 0, 0, 0
-    );
-    if (PQresultStatus(res) != PGRES_COMMAND_OK) {
-        fprintf(stderr, "%s", PQresultErrorMessage(res));
-        fprintf(stderr, "failed to run the update query\n");
-        PQclear(res);
+    if (
+        reachard_db_query(
+            db, "UPDATE targets SET\n"
+                "    name = COALESCE($2, name),\n"
+                "    url = COALESCE($3, url),\n"
+                "    interval = COALESCE($4, interval),\n"
+                "    up = COALESCE($5, up)\n"
+                "WHERE id = $1",
+            nparams, params,
+            reachard_db_targets_update_complete, context
+        )
+    ) {
+        free(context);
         return 1;
     }
 
-    PQclear(res);
     return 0;
 }

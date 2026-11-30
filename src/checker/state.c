@@ -45,17 +45,27 @@ reachard_checker_state_init(
     state->loop = loop;
 
     if (curl_global_init(CURL_GLOBAL_ALL)) {
-        fprintf(stderr, "failed to initialize curl\n");
+        fputs("failed to initialize curl\n", stderr);
         return 1;
     }
 
     if (reachard_db_connect(&state->db)) {
-        curl_global_cleanup();
-        fprintf(stderr, "failed to connect to the database\n");
-        return 1;
+        fputs("failed to connect to the database\n", stderr);
+        goto curl;
+    }
+
+    if (reachard_db_enable_async(&state->db, loop)) {
+        fputs("failed to enable async database mode\n", stderr);
+        goto db;
     }
 
     return 0;
+
+db:
+    reachard_db_disconnect(&state->db);
+curl:
+    curl_global_cleanup();
+    return 1;
 }
 
 static void
@@ -224,10 +234,11 @@ reachard_checker_state_clear(struct reachard_checker_state *state) {
     curl_multi_cleanup(state->multi);
 
     uv_close((uv_handle_t *)&state->timer, 0);
+
+    reachard_db_disconnect(&state->db);
 }
 
 void
 reachard_checker_state_deinit(struct reachard_checker_state *state) {
     curl_global_cleanup();
-    reachard_db_disconnect(&state->db);
 }
