@@ -34,12 +34,12 @@
 #include <libpq-fe.h>
 
 static void
-parse_target(struct reachard_db_target *s, PGresult *res, int col) {
-    s->id = parse_number(res, col, 0);
-    s->name = parse_string(res, col, 1);
-    s->url = parse_string(res, col, 2);
-    s->interval = parse_number(res, col, 3);
-    s->up = parse_boolean(res, col, 4);
+parse_target(struct reachard_db_target *s, PGresult *res, int row) {
+    s->id = parse_number(res, row, 0);
+    s->name = parse_string(res, row, 1);
+    s->url = parse_string(res, row, 2);
+    s->interval = parse_number(res, row, 3);
+    s->up = parse_boolean(res, row, 4);
 }
 
 void

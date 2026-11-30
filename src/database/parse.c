@@ -29,19 +29,19 @@
 #include <libpq-fe.h>
 
 inline char *
-parse_string(PGresult *res, int col, int row) {
-    char *value = PQgetvalue(res, col, row);
+parse_string(PGresult *res, int row, int col) {
+    char *value = PQgetvalue(res, row, col);
     return strdup(value);
 }
 
 inline int
-parse_number(PGresult *res, int col, int row) {
-    char *value = PQgetvalue(res, col, row);
+parse_number(PGresult *res, int row, int col) {
+    char *value = PQgetvalue(res, row, col);
     return atoi(value);
 }
 
 inline bool
-parse_boolean(PGresult *res, int col, int row) {
-    char *value = PQgetvalue(res, col, row);
+parse_boolean(PGresult *res, int row, int col) {
+    char *value = PQgetvalue(res, row, col);
     return value[0] == 't';
 }
