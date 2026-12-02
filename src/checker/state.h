@@ -29,7 +29,7 @@
 #include <uv.h>
 
 struct reachard_checker_state {
-    struct reachard_db db;
+    struct reachard_db *db;
     uv_loop_t *loop;
     CURLM *multi;
     uv_timer_t timer;
@@ -44,7 +44,7 @@ struct reachard_checker_transfer {
 int
 reachard_checker_state_init(
     struct reachard_checker_state *state,
-    struct reachard_db db,
+    struct reachard_db *db,
     uv_loop_t *loop
 );
 

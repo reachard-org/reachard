@@ -38,7 +38,7 @@ int
 reachard_checker_init(
     struct reachard_checker *checker,
     uv_loop_t *loop,
-    struct reachard_db db
+    struct reachard_db *db
 );
 
 int

@@ -44,7 +44,7 @@ static void
 on_transfer_complete(struct reachard_checker_transfer *transfer) {
     struct reachard_checker_target *target =
         (struct reachard_checker_target *)transfer->data;
-    struct reachard_db *db = &target->state->db;
+    struct reachard_db *db = target->state->db;
 
     CURL *easy = transfer->message->easy_handle;
 
@@ -143,7 +143,7 @@ on_tick(uv_timer_t *timer) {
 
     if (
         reachard_db_targets_get(
-            &state->db, target->id,
+            state->db, target->id,
             on_db_get, target
         )
     ) {

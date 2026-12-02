@@ -71,23 +71,12 @@ int
 reachard_server_init(
     struct reachard_server *server,
     uv_loop_t *loop,
-    struct reachard_db db,
+    struct reachard_db *db,
     struct reachard_env *env
 ) {
     server->db = db;
     server->port = env->port;
     server->loop = loop;
-
-    if (reachard_db_connect(&server->db)) {
-        fputs("failed to connect to the database\n", stderr);
-        return 1;
-    }
-
-    if (reachard_db_enable_async(&server->db, loop)) {
-        fputs("failed to enable async database mode\n", stderr);
-        reachard_db_disconnect(&server->db);
-        return 1;
-    }
 
     return 0;
 }
@@ -97,7 +86,7 @@ reachard_server_start(struct reachard_server *server) {
     server->daemon = MHD_start_daemon(
         MHD_USE_EPOLL | MHD_ALLOW_SUSPEND_RESUME, server->port,
         0, 0,
-        &reachard_handle, &server->db,
+        &reachard_handle, server->db,
         MHD_OPTION_NOTIFY_COMPLETED, &reachard_handle_complete, 0,
         MHD_OPTION_END
     );
@@ -161,6 +150,4 @@ reachard_server_stop(struct reachard_server *server) {
 
     uv_close((uv_handle_t *)&server->poll, 0);
     uv_close((uv_handle_t *)&server->timer, 0);
-
-    reachard_db_disconnect(&server->db);
 }

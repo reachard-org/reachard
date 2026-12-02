@@ -38,7 +38,7 @@ int
 reachard_checker_init(
     struct reachard_checker *checker,
     uv_loop_t *loop,
-    struct reachard_db db
+    struct reachard_db *db
 ) {
     checker->targets = 0;
 
@@ -86,7 +86,7 @@ reachard_checker_start(struct reachard_checker *checker) {
 
     if (
         reachard_db_targets_get_all(
-            &checker->state.db,
+            checker->state.db,
             reachard_checker_start_complete, checker
         )
     ) {
@@ -154,7 +154,7 @@ reachard_checker_add(
 
     if (
         reachard_db_targets_get(
-            &checker->state.db, id,
+            checker->state.db, id,
             reachard_checker_add_complete, context
         )
     ) {
