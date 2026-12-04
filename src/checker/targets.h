@@ -46,4 +46,7 @@ reachard_checker_target_init(
 );
 
 void
+reachard_checker_target_stop(struct reachard_checker_target *target);
+
+void
 reachard_checker_target_deinit(struct reachard_checker_target *target);

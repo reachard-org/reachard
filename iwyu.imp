@@ -1,4 +1,5 @@
 [
   { "include": ["<__stddef_unreachable.h>", "private", "<stddef.h>", "public"] },
+  { "include": ["<curl/system.h>", "private", "<curl/curl.h>", "public"] },
   { "include": ["<postgres_ext.h>", "private", "<libpq-fe.h>", "public"] }
 ]

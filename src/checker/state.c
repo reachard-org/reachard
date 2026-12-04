@@ -43,6 +43,7 @@ reachard_checker_state_init(
 ) {
     state->db = db;
     state->loop = loop;
+    state->stopping = false;
 
     if (curl_global_init(CURL_GLOBAL_ALL)) {
         fputs("failed to initialize curl\n", stderr);
@@ -58,10 +59,10 @@ transfer_complete(struct reachard_checker_transfer *transfer) {
 }
 
 static void
-check_completed(CURLM *multi) {
+check_completed(struct reachard_checker_state *state) {
     CURLMsg *message;
     int pending;
-    while ((message = curl_multi_info_read(multi, &pending))) {
+    while ((message = curl_multi_info_read(state->multi, &pending))) {
         if (message->msg != CURLMSG_DONE) {
             continue;
         }
@@ -74,9 +75,37 @@ check_completed(CURLM *multi) {
         transfer->message = message;
         transfer_complete(transfer);
 
-        curl_multi_remove_handle(multi, easy);
+        curl_multi_remove_handle(state->multi, easy);
         curl_easy_cleanup(easy);
     }
+}
+
+static void
+check_stopping(struct reachard_checker_state *state) {
+    if (!state->stopping) {
+        return;
+    }
+
+    curl_off_t active = 0;
+    if (
+        curl_multi_get_offt(state->multi, CURLMINFO_XFERS_CURRENT, &active)
+    ) {
+        fputs("failed to get the number of active easy handles", stderr);
+        return;
+    }
+
+    if (active) {
+        return;
+    }
+
+    // Note that the socket function is likely to be called during the
+    // cleanup of the multi handle, allocating and immediately freeing up
+    // sockets, adding work to the event loop
+    curl_multi_cleanup(state->multi);
+
+    uv_close((uv_handle_t *)&state->timer, 0);
+
+    state->stopping = false;
 }
 
 // Used as a baton
@@ -111,7 +140,8 @@ on_poll(uv_poll_t *poll, int status, int events) {
     }
 
     curl_multi_socket_action(state->multi, socket->s, ev_bitmask, 0);
-    check_completed(state->multi);
+    check_completed(state);
+    check_stopping(state);
 }
 
 // Curl will inform this application about sockets to monitor via this
@@ -167,7 +197,8 @@ on_timeout(uv_timer_t *timer) {
     struct reachard_checker_state *state = timer->data;
 
     curl_multi_socket_action(state->multi, CURL_SOCKET_TIMEOUT, 0, 0);
-    check_completed(state->multi);
+    check_completed(state);
+    check_stopping(state);
 }
 
 // Curl will inform this application about timeouts on various activities
@@ -200,24 +231,14 @@ reachard_checker_state_prepare(struct reachard_checker_state *state) {
 }
 
 void
-reachard_checker_state_clear(struct reachard_checker_state *state) {
-    // Detach and free all easy handles, thus interrupting all ongoing
-    // transfers
-    CURL **handles = curl_multi_get_handles(state->multi);
-    if (handles) {
-        for (int i = 0; handles[i]; i++) {
-            curl_multi_remove_handle(state->multi, handles[i]);
-            curl_easy_cleanup(handles[i]);
-        }
-        curl_free(handles);
+reachard_checker_state_stop(struct reachard_checker_state *state) {
+    state->stopping = true;
+    check_completed(state);
+    check_stopping(state);
+
+    while (state->stopping) {
+        uv_run(state->loop, UV_RUN_NOWAIT);
     }
-
-    // Note that the socket function is likely to be called during the cleanup
-    // of the multi handle, allocating and immediately freeing up sockets,
-    // adding work to the event loop
-    curl_multi_cleanup(state->multi);
-
-    uv_close((uv_handle_t *)&state->timer, 0);
 }
 
 void

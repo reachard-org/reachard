@@ -184,14 +184,20 @@ reachard_checker_stop(struct reachard_checker *checker) {
     struct reachard_checker_target *target, *tmp;
 
     HASH_ITER(hh, checker->targets, target, tmp) {
-        HASH_DEL(checker->targets, target);
-        reachard_checker_target_deinit(target);
+        reachard_checker_target_stop(target);
     }
 
-    reachard_checker_state_clear(&checker->state);
+    reachard_checker_state_stop(&checker->state);
 }
 
 void
 reachard_checker_deinit(struct reachard_checker *checker) {
+    struct reachard_checker_target *target, *tmp;
+
+    HASH_ITER(hh, checker->targets, target, tmp) {
+        HASH_DEL(checker->targets, target);
+        reachard_checker_target_deinit(target);
+    }
+
     reachard_checker_state_deinit(&checker->state);
 }

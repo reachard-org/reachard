@@ -175,6 +175,11 @@ reachard_checker_target_init(
     return 0;
 }
 
+void
+reachard_checker_target_stop(struct reachard_checker_target *target) {
+    uv_timer_stop(&target->timer);
+}
+
 static void
 target_deinit(uv_handle_t *handle) {
     struct reachard_checker_target *target =
@@ -184,6 +189,5 @@ target_deinit(uv_handle_t *handle) {
 
 void
 reachard_checker_target_deinit(struct reachard_checker_target *target) {
-    uv_timer_stop(&target->timer);
     uv_close((uv_handle_t *)&target->timer, target_deinit);
 }
