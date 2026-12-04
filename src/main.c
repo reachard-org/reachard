@@ -45,11 +45,8 @@ interrupt(uv_signal_t *handle, int signum) {
     struct reachard *reachard = handle->data;
 
     printf("\rShutting down! [%d]\n", signum);
-    reachard_checker_stop(&reachard->checker);
-    reachard_server_stop(&reachard->server);
-    reachard_db_disconnect(&reachard->db);
-
     uv_close((uv_handle_t *)handle, 0);
+    uv_stop(&reachard->loop);
 }
 
 int
@@ -70,21 +67,6 @@ main() {
 
     reachard_db_init(&reachard.db, &reachard.env);
 
-    if (reachard_db_connect(&reachard.db)) {
-        fprintf(stderr, "failed to connect to the database\n");
-        goto close_loop;
-    }
-
-    if (reachard_db_migrate(&reachard.db)) {
-        fprintf(stderr, "failed to apply migrations to the database\n");
-        goto disconnect_db;
-    }
-
-    if (reachard_db_enable_async(&reachard.db, &reachard.loop)) {
-        fputs("failed to enable async database mode\n", stderr);
-        goto disconnect_db;
-    }
-
     if (
         reachard_checker_init(&reachard.checker, &reachard.loop, &reachard.db)
     ) {
@@ -101,9 +83,24 @@ main() {
         goto deinit_checker;
     };
 
+    if (reachard_db_connect(&reachard.db)) {
+        fprintf(stderr, "failed to connect to the database\n");
+        goto deinit_server;
+    }
+
+    if (reachard_db_migrate(&reachard.db)) {
+        fprintf(stderr, "failed to apply migrations to the database\n");
+        goto disconnect_db;
+    }
+
+    if (reachard_db_enable_async(&reachard.db, &reachard.loop)) {
+        fputs("failed to enable async database mode\n", stderr);
+        goto disconnect_db;
+    }
+
     if (reachard_checker_start(&reachard.checker)) {
         fprintf(stderr, "failed to start the checker\n");
-        goto deinit_server;
+        goto disconnect_db;
     }
 
     if (reachard_server_start(&reachard.server)) {
@@ -126,20 +123,14 @@ main() {
     result = 0;
 
 stop_server:
-    if (result) {
-        reachard_server_stop(&reachard.server);
-    }
+    reachard_server_stop(&reachard.server);
 stop_checker:
-    if (result) {
-        reachard_checker_stop(&reachard.checker);
-    }
+    reachard_checker_stop(&reachard.checker);
+disconnect_db:
+    reachard_db_disconnect(&reachard.db);
 deinit_server:
 deinit_checker:
     reachard_checker_deinit(&reachard.checker);
-disconnect_db:
-    if (result) {
-        reachard_db_disconnect(&reachard.db);
-    }
 close_loop:
     if (uv_loop_alive(&reachard.loop)) {
         uv_run(&reachard.loop, UV_RUN_DEFAULT);
