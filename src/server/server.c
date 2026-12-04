@@ -28,9 +28,39 @@
 #include <server/handle.h>
 
 #include <stdio.h>
+#include <unistd.h>
 
 #include <microhttpd.h>
 #include <uv.h>
+
+static void
+check_stopping(struct reachard_server *server) {
+    if (!server->stopping) {
+        return;
+    }
+
+    const union MHD_DaemonInfo *info =
+        MHD_get_daemon_info(
+            server->daemon, MHD_DAEMON_INFO_CURRENT_CONNECTIONS
+        );
+    if (!info) {
+        fputs("failed to get the number of current connections\n", stderr);
+        return;
+    }
+    if (info->num_connections) {
+        return;
+    }
+
+    uv_poll_stop(&server->poll);
+    uv_timer_stop(&server->timer);
+
+    MHD_stop_daemon(server->daemon);
+
+    uv_close((uv_handle_t *)&server->poll, 0);
+    uv_close((uv_handle_t *)&server->timer, 0);
+
+    server->stopping = false;
+}
 
 static void
 update_timeout(struct reachard_server *server);
@@ -41,6 +71,7 @@ on_timeout(uv_timer_t *timer) {
 
     MHD_run(server->daemon);
     update_timeout(server);
+    check_stopping(server);
 }
 
 static void
@@ -65,6 +96,7 @@ on_poll(uv_poll_t *poll, int status, int events) {
 
     MHD_run(server->daemon);
     update_timeout(server);
+    check_stopping(server);
 }
 
 int
@@ -77,6 +109,7 @@ reachard_server_init(
     server->db = db;
     server->port = env->port;
     server->loop = loop;
+    server->stopping = false;
 
     return 0;
 }
@@ -143,12 +176,15 @@ daemon:
 
 void
 reachard_server_stop(struct reachard_server *server) {
-    uv_poll_stop(&server->poll);
-    uv_timer_stop(&server->timer);
+    MHD_socket listen_fd = MHD_quiesce_daemon(server->daemon);
+    if (listen_fd != MHD_INVALID_SOCKET) {
+        close(listen_fd);
+    }
 
-    // This forcefully shuts down all connections
-    MHD_stop_daemon(server->daemon);
+    server->stopping = true;
+    check_stopping(server);
 
-    uv_close((uv_handle_t *)&server->poll, 0);
-    uv_close((uv_handle_t *)&server->timer, 0);
+    while (server->stopping) {
+        uv_run(server->loop, UV_RUN_NOWAIT);
+    }
 }

@@ -37,6 +37,7 @@ struct reachard_server {
     uv_timer_t timer;
     uint16_t port;
     struct MHD_Daemon *daemon;
+    bool stopping;
 };
 
 int
