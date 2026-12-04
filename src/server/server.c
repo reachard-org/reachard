@@ -88,6 +88,7 @@ reachard_server_start(struct reachard_server *server) {
         0, 0,
         &reachard_handle, server->db,
         MHD_OPTION_NOTIFY_COMPLETED, &reachard_handle_complete, 0,
+        MHD_OPTION_CONNECTION_TIMEOUT, 15,
         MHD_OPTION_END
     );
     if (!server->daemon) {
