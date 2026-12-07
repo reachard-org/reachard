@@ -65,7 +65,7 @@ main() {
         goto close_loop;
     }
 
-    reachard_db_init(&reachard.db, &reachard.env);
+    reachard_db_init(&reachard.db, &reachard.loop, &reachard.env);
 
     if (
         reachard_checker_init(&reachard.checker, &reachard.loop, &reachard.db)

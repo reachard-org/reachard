@@ -48,15 +48,19 @@ struct reachard_db_query {
 struct reachard_db {
     PGconn *conn;
     char *connstring;
+    uv_loop_t *loop;
     uv_poll_t poll;
     bool poll_initialized;
+    bool stopping;
     struct reachard_db_query *queries_head;
     struct reachard_db_query *queries_tail;
     struct reachard_db_query *current;
 };
 
 void
-reachard_db_init(struct reachard_db *db, struct reachard_env *env);
+reachard_db_init(
+    struct reachard_db *db, uv_loop_t *loop, struct reachard_env *env
+);
 
 int
 reachard_db_connect(struct reachard_db *db);
