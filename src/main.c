@@ -68,24 +68,24 @@ main() {
     reachard_db_init(&reachard.db, &reachard.loop, &reachard.env);
 
     if (
+        reachard_server_init(
+            &reachard.server, &reachard.loop, &reachard.db, &reachard.env
+        )
+    ) {
+        fprintf(stderr, "failed to initialize the server\n");
+        goto close_loop;
+    };
+
+    if (
         reachard_checker_init(&reachard.checker, &reachard.loop, &reachard.db)
     ) {
         fprintf(stderr, "failed to initialize the checker\n");
         goto close_loop;
     };
 
-    if (
-        reachard_server_init(
-            &reachard.server, &reachard.loop, &reachard.db, &reachard.env
-        )
-    ) {
-        fprintf(stderr, "failed to initialize the server\n");
-        goto deinit_checker;
-    };
-
     if (reachard_db_connect(&reachard.db)) {
         fprintf(stderr, "failed to connect to the database\n");
-        goto deinit_server;
+        goto deinit_checker;
     }
 
     if (reachard_db_migrate(&reachard.db)) {
@@ -98,20 +98,20 @@ main() {
         goto disconnect_db;
     }
 
-    if (reachard_checker_start(&reachard.checker)) {
-        fprintf(stderr, "failed to start the checker\n");
-        goto disconnect_db;
-    }
-
     if (reachard_server_start(&reachard.server)) {
         fprintf(stderr, "failed to start the server\n");
-        goto stop_checker;
+        goto disconnect_db;
     };
+
+    if (reachard_checker_start(&reachard.checker)) {
+        fprintf(stderr, "failed to start the checker\n");
+        goto stop_server;
+    }
 
     uv_signal_t signal;
     if (uv_signal_init(&reachard.loop, &signal)) {
         fprintf(stderr, "failed to initialize a signal handler");
-        goto stop_server;
+        goto stop_checker;
     }
 
     signal.data = &reachard;
@@ -122,13 +122,12 @@ main() {
 
     result = 0;
 
-stop_server:
-    reachard_server_stop(&reachard.server);
 stop_checker:
     reachard_checker_stop(&reachard.checker);
+stop_server:
+    reachard_server_stop(&reachard.server);
 disconnect_db:
     reachard_db_disconnect(&reachard.db);
-deinit_server:
 deinit_checker:
     reachard_checker_deinit(&reachard.checker);
 close_loop:
