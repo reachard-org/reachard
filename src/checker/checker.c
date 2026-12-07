@@ -77,6 +77,7 @@ reachard_checker_start_complete(
         HASH_ADD_INT(checker->targets, id, target);
     }
 
+    reachard_checker_state_finish_task(&checker->state);
     reachard_db_targets_free(db_targets, count);
 }
 
@@ -94,6 +95,7 @@ reachard_checker_start(struct reachard_checker *checker) {
         return 1;
     }
 
+    reachard_checker_state_start_task(&checker->state);
     return 0;
 }
 
@@ -109,6 +111,7 @@ reachard_checker_add_complete(
     struct reachard_db_target db_target
 ) {
     struct reachard_db_targets_add_context *context = data;
+    struct reachard_checker *checker = context->checker;
 
     switch (result) {
     case REACHARD_GET_NOT_FOUND:
@@ -126,15 +129,16 @@ reachard_checker_add_complete(
     struct reachard_checker_target *target;
     if (
         reachard_checker_target_init(
-            &context->checker->state, &target, &db_target
+            &checker->state, &target, &db_target
         )
     ) {
         fputs("failed to initialize a target\n", stderr);
         return;
     }
 
-    HASH_ADD_INT(context->checker->targets, id, target);
+    HASH_ADD_INT(checker->targets, id, target);
 
+    reachard_checker_state_finish_task(&checker->state);
     reachard_db_target_free(&db_target);
     free(context);
 }
@@ -163,6 +167,7 @@ reachard_checker_add(
         return 1;
     };
 
+    reachard_checker_state_start_task(&checker->state);
     return 0;
 }
 

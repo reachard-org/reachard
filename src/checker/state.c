@@ -44,6 +44,7 @@ reachard_checker_state_init(
     state->db = db;
     state->loop = loop;
     state->stopping = false;
+    state->tasks = 0;
 
     if (curl_global_init(CURL_GLOBAL_ALL)) {
         fputs("failed to initialize curl\n", stderr);
@@ -86,15 +87,7 @@ check_stopping(struct reachard_checker_state *state) {
         return;
     }
 
-    curl_off_t active = 0;
-    if (
-        curl_multi_get_offt(state->multi, CURLMINFO_XFERS_CURRENT, &active)
-    ) {
-        fputs("failed to get the number of active easy handles", stderr);
-        return;
-    }
-
-    if (active) {
+    if (state->tasks) {
         return;
     }
 
@@ -228,6 +221,16 @@ reachard_checker_state_prepare(struct reachard_checker_state *state) {
     curl_multi_setopt(state->multi, CURLMOPT_SOCKETDATA, state);
     curl_multi_setopt(state->multi, CURLMOPT_TIMERFUNCTION, timer_function);
     curl_multi_setopt(state->multi, CURLMOPT_TIMERDATA, state);
+}
+
+void
+reachard_checker_state_start_task(struct reachard_checker_state *state) {
+    state->tasks++;
+}
+
+void
+reachard_checker_state_finish_task(struct reachard_checker_state *state) {
+    state->tasks--;
 }
 
 void

@@ -35,9 +35,17 @@
 
 static void
 on_db_update(void *data, int error) {
+    struct reachard_checker_transfer *transfer =
+        (struct reachard_checker_transfer *)data;
+    struct reachard_checker_target *target =
+        (struct reachard_checker_target *)transfer->data;
+
     if (error) {
         fputs("failed to update the status of a target\n", stderr);
     }
+
+    reachard_checker_state_finish_task(target->state);
+    free(transfer);
 }
 
 static void
@@ -80,13 +88,18 @@ on_transfer_complete(struct reachard_checker_transfer *transfer) {
         if (
             reachard_db_targets_update(
                 db, db_target, db_target_mask, target->id,
-                on_db_update, 0
+                on_db_update, transfer
             )
         ) {
             fputs("failed to update the status of a target\n", stderr);
+            goto done;
         };
+
+        return;
     }
 
+done:
+    reachard_checker_state_finish_task(target->state);
     free(transfer);
 }
 
@@ -149,6 +162,8 @@ on_tick(uv_timer_t *timer) {
     ) {
         fputs("failed to get the target from the database\n", stderr);
     }
+
+    reachard_checker_state_start_task(target->state);
 }
 
 int
