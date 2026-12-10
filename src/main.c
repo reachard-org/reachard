@@ -128,12 +128,14 @@ stop_server:
     reachard_server_stop(&reachard.server);
 disconnect_db:
     reachard_db_disconnect(&reachard.db);
-deinit_checker:
-    reachard_checker_deinit(&reachard.checker);
-close_loop:
+
+    // Run the loop until everything is cleaned up
     if (uv_loop_alive(&reachard.loop)) {
         uv_run(&reachard.loop, UV_RUN_DEFAULT);
     }
+deinit_checker:
+    reachard_checker_deinit(&reachard.checker);
+close_loop:
     if (uv_loop_close(&reachard.loop)) {
         fprintf(stderr, "failed to close the event loop properly");
         result = 1;
