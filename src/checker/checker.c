@@ -92,6 +92,7 @@ reachard_checker_start(struct reachard_checker *checker) {
         )
     ) {
         fputs("failed to get targets from the database\n", stderr);
+        reachard_checker_state_stop(&checker->state);
         return 1;
     }
 
