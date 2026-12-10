@@ -51,7 +51,6 @@ struct reachard_db {
     uv_loop_t *loop;
     uv_poll_t poll;
     bool poll_initialized;
-    bool stopping;
     struct reachard_db_query *queries_head;
     struct reachard_db_query *queries_tail;
     struct reachard_db_query *current;

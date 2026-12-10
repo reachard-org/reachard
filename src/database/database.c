@@ -189,27 +189,6 @@ reachard_db_process_results(struct reachard_db *db) {
 }
 
 static void
-check_stopping(struct reachard_db *db) {
-    if (!db->stopping) {
-        return;
-    }
-
-    if (db->current || db->queries_tail) {
-        return;
-    }
-
-    if (db->poll_initialized) {
-        uv_poll_stop(&db->poll);
-        uv_close((uv_handle_t *)&db->poll, 0);
-        db->poll_initialized = false;
-    }
-
-    PQfinish(db->conn);
-
-    db->stopping = false;
-}
-
-static void
 reachard_db_on_poll(uv_poll_t *poll, int status, int events) {
     struct reachard_db *db = poll->data;
 
@@ -245,8 +224,6 @@ reachard_db_on_poll(uv_poll_t *poll, int status, int events) {
             reachard_db_next(db);
         }
     }
-
-    check_stopping(db);
 }
 
 void
@@ -256,7 +233,6 @@ reachard_db_init(
     memset(db, 0, sizeof(*db));
     db->connstring = env->db_url;
     db->loop = loop;
-    db->stopping = false;
 }
 
 // See https://www.postgresql.org/docs/current/libpq-connect.html
@@ -347,10 +323,13 @@ reachard_db_query(
 
 void
 reachard_db_disconnect(struct reachard_db *db) {
-    db->stopping = true;
-    check_stopping(db);
+    // All sources of database queries should be stopped at this point
 
-    while (db->stopping) {
-        uv_run(db->loop, UV_RUN_NOWAIT);
+    if (db->poll_initialized) {
+        uv_poll_stop(&db->poll);
+        uv_close((uv_handle_t *)&db->poll, 0);
+        db->poll_initialized = false;
     }
+
+    PQfinish(db->conn);
 }
