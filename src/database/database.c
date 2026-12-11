@@ -321,14 +321,24 @@ reachard_db_query(
     return 0;
 }
 
+static void
+on_poll_close(uv_handle_t *handle) {
+    struct reachard_db *db = handle->data;
+
+    db->poll_closed = true;
+}
+
 void
 reachard_db_disconnect(struct reachard_db *db) {
     // All sources of database queries should be stopped at this point
 
     if (db->poll_initialized) {
         uv_poll_stop(&db->poll);
-        uv_close((uv_handle_t *)&db->poll, 0);
-        db->poll_initialized = false;
+        uv_close((uv_handle_t *)&db->poll, on_poll_close);
+
+        while (!db->poll_closed) {
+            uv_run(db->loop, UV_RUN_NOWAIT);
+        }
     }
 
     PQfinish(db->conn);
