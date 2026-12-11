@@ -45,6 +45,7 @@ reachard_checker_state_init(
     state->loop = loop;
     state->stopping = false;
     state->tasks = 0;
+    state->handles = 0;
 
     if (curl_global_init(CURL_GLOBAL_ALL)) {
         fputs("failed to initialize curl\n", stderr);
@@ -82,6 +83,13 @@ check_completed(struct reachard_checker_state *state) {
 }
 
 static void
+on_timer_close(uv_handle_t *handle) {
+    struct reachard_checker_state *state = handle->data;
+
+    reachard_checker_state_minus_handle(state);
+}
+
+static void
 check_stopping(struct reachard_checker_state *state) {
     if (!state->stopping) {
         return;
@@ -96,7 +104,7 @@ check_stopping(struct reachard_checker_state *state) {
     // sockets, adding work to the event loop
     curl_multi_cleanup(state->multi);
 
-    uv_close((uv_handle_t *)&state->timer, 0);
+    uv_close((uv_handle_t *)&state->timer, on_timer_close);
 
     state->stopping = false;
 }
@@ -110,7 +118,9 @@ struct socket {
 static void
 socket_deinit(uv_handle_t *handle) {
     struct socket *socket = (struct socket *)handle;
+    struct reachard_checker_state *state = socket->poll.data;
 
+    reachard_checker_state_minus_handle(state);
     free(socket);
 }
 
@@ -157,6 +167,7 @@ socket_function(
         }
 
         uv_poll_init_socket(state->loop, &socket->poll, s);
+        reachard_checker_state_plus_handle(state);
         socket->poll.data = state;
         socket->s = s;
         curl_multi_assign(state->multi, s, socket);
@@ -214,6 +225,7 @@ timer_function(CURLM *multi, long timeout_ms, void *statep) {
 void
 reachard_checker_state_prepare(struct reachard_checker_state *state) {
     uv_timer_init(state->loop, &state->timer);
+    reachard_checker_state_plus_handle(state);
     state->timer.data = state;
 
     state->multi = curl_multi_init();
@@ -224,13 +236,23 @@ reachard_checker_state_prepare(struct reachard_checker_state *state) {
 }
 
 void
-reachard_checker_state_start_task(struct reachard_checker_state *state) {
+reachard_checker_state_plus_task(struct reachard_checker_state *state) {
     state->tasks++;
 }
 
 void
-reachard_checker_state_finish_task(struct reachard_checker_state *state) {
+reachard_checker_state_minus_task(struct reachard_checker_state *state) {
     state->tasks--;
+}
+
+void
+reachard_checker_state_plus_handle(struct reachard_checker_state *state) {
+    state->handles++;
+}
+
+void
+reachard_checker_state_minus_handle(struct reachard_checker_state *state) {
+    state->handles--;
 }
 
 void
@@ -239,7 +261,7 @@ reachard_checker_state_stop(struct reachard_checker_state *state) {
     check_completed(state);
     check_stopping(state);
 
-    while (state->stopping) {
+    while (state->stopping || state->handles) {
         uv_run(state->loop, UV_RUN_NOWAIT);
     }
 }

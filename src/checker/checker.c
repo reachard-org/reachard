@@ -77,7 +77,7 @@ reachard_checker_start_complete(
         HASH_ADD_INT(checker->targets, id, target);
     }
 
-    reachard_checker_state_finish_task(&checker->state);
+    reachard_checker_state_minus_task(&checker->state);
     reachard_db_targets_free(db_targets, count);
 }
 
@@ -96,7 +96,7 @@ reachard_checker_start(struct reachard_checker *checker) {
         return 1;
     }
 
-    reachard_checker_state_start_task(&checker->state);
+    reachard_checker_state_plus_task(&checker->state);
     return 0;
 }
 
@@ -139,7 +139,7 @@ reachard_checker_add_complete(
 
     HASH_ADD_INT(checker->targets, id, target);
 
-    reachard_checker_state_finish_task(&checker->state);
+    reachard_checker_state_minus_task(&checker->state);
     reachard_db_target_free(&db_target);
     free(context);
 }
@@ -168,7 +168,7 @@ reachard_checker_add(
         return 1;
     };
 
-    reachard_checker_state_start_task(&checker->state);
+    reachard_checker_state_plus_task(&checker->state);
     return 0;
 }
 

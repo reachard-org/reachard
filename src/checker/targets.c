@@ -44,7 +44,7 @@ on_db_update(void *data, int error) {
         fputs("failed to update the status of a target\n", stderr);
     }
 
-    reachard_checker_state_finish_task(target->state);
+    reachard_checker_state_minus_task(target->state);
     free(transfer);
 }
 
@@ -99,7 +99,7 @@ on_transfer_complete(struct reachard_checker_transfer *transfer) {
     }
 
 done:
-    reachard_checker_state_finish_task(target->state);
+    reachard_checker_state_minus_task(target->state);
     free(transfer);
 }
 
@@ -163,7 +163,7 @@ on_tick(uv_timer_t *timer) {
         fputs("failed to get the target from the database\n", stderr);
     }
 
-    reachard_checker_state_start_task(target->state);
+    reachard_checker_state_plus_task(target->state);
 }
 
 int
@@ -183,6 +183,8 @@ reachard_checker_target_init(
     (*target)->up = db_target->up;
 
     uv_timer_init(state->loop, &(*target)->timer);
+    reachard_checker_state_plus_handle(state);
+    (*target)->timer.data = state;
 
     int interval_ms = db_target->interval * 1000;
     uv_timer_start(&(*target)->timer, on_tick, 0, interval_ms);
@@ -190,10 +192,17 @@ reachard_checker_target_init(
     return 0;
 }
 
+static void
+on_timer_close(uv_handle_t *handle) {
+    struct reachard_checker_state *state = handle->data;
+
+    reachard_checker_state_minus_handle(state);
+}
+
 void
 reachard_checker_target_stop(struct reachard_checker_target *target) {
     uv_timer_stop(&target->timer);
-    uv_close((uv_handle_t *)&target->timer, 0);
+    uv_close((uv_handle_t *)&target->timer, on_timer_close);
 }
 
 void
