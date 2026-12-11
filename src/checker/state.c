@@ -233,6 +233,10 @@ reachard_checker_state_prepare(struct reachard_checker_state *state) {
     curl_multi_setopt(state->multi, CURLMOPT_SOCKETDATA, state);
     curl_multi_setopt(state->multi, CURLMOPT_TIMERFUNCTION, timer_function);
     curl_multi_setopt(state->multi, CURLMOPT_TIMERDATA, state);
+
+    // Prevent reuse of idle connections, forcing `libcurl` to do full TCP and
+    // TLS handshakes (where appropriate) for each new connection
+    curl_multi_setopt(state->multi, CURLMOPT_MAXCONNECTS, 0L);
 }
 
 void
