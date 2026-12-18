@@ -28,6 +28,7 @@
 #include <server/handle.h>
 
 #include <stdio.h>
+#include <unistd.h>
 
 #include <microhttpd.h>
 #include <uv.h>
@@ -177,12 +178,11 @@ daemon:
 
 void
 reachard_server_stop(struct reachard_server *server) {
-    uv_poll_stop(&server->poll);
-    uv_timer_stop(&server->timer);
+    MHD_socket listen_fd = MHD_quiesce_daemon(server->daemon);
+    if (listen_fd != MHD_INVALID_SOCKET) {
+        close(listen_fd);
+    }
 
-    // This forcefully shuts down all connections
-    MHD_stop_daemon(server->daemon);
-
-    uv_close((uv_handle_t *)&server->poll, 0);
-    uv_close((uv_handle_t *)&server->timer, 0);
+    server->stopping = true;
+    check_stopping(server);
 }
