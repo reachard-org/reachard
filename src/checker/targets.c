@@ -37,14 +37,11 @@ static void
 on_db_update(void *data, int error) {
     struct reachard_checker_transfer *transfer =
         (struct reachard_checker_transfer *)data;
-    struct reachard_checker_target *target =
-        (struct reachard_checker_target *)transfer->data;
 
     if (error) {
         fputs("failed to update the status of a target\n", stderr);
     }
 
-    reachard_checker_state_minus_task(target->state);
     free(transfer);
 }
 
@@ -99,7 +96,6 @@ on_transfer_complete(struct reachard_checker_transfer *transfer) {
     }
 
 done:
-    reachard_checker_state_minus_task(target->state);
     free(transfer);
 }
 
@@ -124,6 +120,11 @@ on_db_get(
         fputs("failed to get the target from the database\n", stderr);
         return;
     case REACHARD_GET_FOUND:
+    }
+
+    if (state->stopping) {
+        reachard_db_target_free(&db_target);
+        return;
     }
 
     struct reachard_checker_transfer *transfer =
@@ -154,6 +155,10 @@ on_tick(uv_timer_t *timer) {
 
     struct reachard_checker_state *state = target->state;
 
+    if (state->stopping) {
+        return;
+    }
+
     if (
         reachard_db_targets_get(
             state->db, target->id,
@@ -162,8 +167,6 @@ on_tick(uv_timer_t *timer) {
     ) {
         fputs("failed to get the target from the database\n", stderr);
     }
-
-    reachard_checker_state_plus_task(target->state);
 }
 
 int
@@ -183,7 +186,6 @@ reachard_checker_target_init(
     (*target)->up = db_target->up;
 
     uv_timer_init(state->loop, &(*target)->timer);
-    reachard_checker_state_plus_handle(state);
     (*target)->timer.data = state;
 
     int interval_ms = db_target->interval * 1000;
@@ -192,17 +194,10 @@ reachard_checker_target_init(
     return 0;
 }
 
-static void
-on_timer_close(uv_handle_t *handle) {
-    struct reachard_checker_state *state = handle->data;
-
-    reachard_checker_state_minus_handle(state);
-}
-
 void
 reachard_checker_target_stop(struct reachard_checker_target *target) {
     uv_timer_stop(&target->timer);
-    uv_close((uv_handle_t *)&target->timer, on_timer_close);
+    uv_close((uv_handle_t *)&target->timer, 0);
 }
 
 void

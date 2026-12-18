@@ -163,10 +163,18 @@ reachard_db_send(struct reachard_db *db) {
 }
 
 static void
+reachard_db_close_poll(struct reachard_db *db) {
+    uv_poll_stop(&db->poll);
+    uv_close((uv_handle_t *)&db->poll, 0);
+}
+
+static void
 reachard_db_next(struct reachard_db *db) {
     db->current = reachard_db_dequeue(db);
     if (db->current) {
         reachard_db_send(db);
+    } else if (db->stopping) {
+        reachard_db_close_poll(db);
     }
 }
 
@@ -301,6 +309,11 @@ reachard_db_query(
     int nparams, const char *const *params,
     reachard_db_callback callback, void *data
 ) {
+    if (db->stopping) {
+        fputs("cannot query the database while stopping\n", stderr);
+        return 1;
+    }
+
     struct reachard_db_query *query;
     if (
         reachard_db_query_new(
@@ -321,25 +334,17 @@ reachard_db_query(
     return 0;
 }
 
-static void
-on_poll_close(uv_handle_t *handle) {
-    struct reachard_db *db = handle->data;
+void
+reachard_db_stop(struct reachard_db *db) {
+    db->stopping = true;
 
-    db->poll_closed = true;
+    // All sources of database queries should be stopped at this point
+    if (!db->current && !db->queries_head) {
+        reachard_db_close_poll(db);
+    }
 }
 
 void
 reachard_db_disconnect(struct reachard_db *db) {
-    // All sources of database queries should be stopped at this point
-
-    if (db->poll_initialized) {
-        uv_poll_stop(&db->poll);
-        uv_close((uv_handle_t *)&db->poll, on_poll_close);
-
-        while (!db->poll_closed) {
-            uv_run(db->loop, UV_RUN_NOWAIT);
-        }
-    }
-
     PQfinish(db->conn);
 }

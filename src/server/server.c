@@ -34,13 +34,6 @@
 #include <uv.h>
 
 static void
-on_handle_close(uv_handle_t *handle) {
-    struct reachard_server *server = handle->data;
-
-    server->handles--;
-}
-
-static void
 check_stopping(struct reachard_server *server) {
     if (!server->stopping) {
         return;
@@ -63,8 +56,8 @@ check_stopping(struct reachard_server *server) {
 
     MHD_stop_daemon(server->daemon);
 
-    uv_close((uv_handle_t *)&server->poll, on_handle_close);
-    uv_close((uv_handle_t *)&server->timer, on_handle_close);
+    uv_close((uv_handle_t *)&server->poll, 0);
+    uv_close((uv_handle_t *)&server->timer, 0);
 
     server->stopping = false;
 }
@@ -116,7 +109,7 @@ reachard_server_init(
     server->db = db;
     server->port = env->port;
     server->loop = loop;
-    server->handles = 0;
+    server->daemon = 0;
     server->stopping = false;
 
     return 0;
@@ -155,7 +148,6 @@ reachard_server_start(struct reachard_server *server) {
         fprintf(stderr, "failed to initialize the server's poll handle\n");
         goto daemon;
     }
-    server->handles++;
     server->poll.data = server;
 
     // The timer handles timeouts on connections
@@ -163,7 +155,6 @@ reachard_server_start(struct reachard_server *server) {
         fprintf(stderr, "failed to initialize the server's timeout timer\n");
         goto poll;
     }
-    server->handles++;
     server->timer.data = server;
 
     if (uv_poll_start(&server->poll, UV_READABLE, on_poll)) {
@@ -176,28 +167,23 @@ reachard_server_start(struct reachard_server *server) {
     return 0;
 
 timer:
-    uv_close((uv_handle_t *)&server->timer, on_handle_close);
+    uv_close((uv_handle_t *)&server->timer, 0);
 poll:
-    uv_close((uv_handle_t *)&server->poll, on_handle_close);
+    uv_close((uv_handle_t *)&server->poll, 0);
 daemon:
     MHD_stop_daemon(server->daemon);
-    while (server->handles) {
-        uv_run(server->loop, UV_RUN_NOWAIT);
-    }
+    server->daemon = 0;
     return 1;
 }
 
 void
 reachard_server_stop(struct reachard_server *server) {
-    MHD_socket listen_fd = MHD_quiesce_daemon(server->daemon);
-    if (listen_fd != MHD_INVALID_SOCKET) {
-        close(listen_fd);
-    }
+    uv_poll_stop(&server->poll);
+    uv_timer_stop(&server->timer);
 
-    server->stopping = true;
-    check_stopping(server);
+    // This forcefully shuts down all connections
+    MHD_stop_daemon(server->daemon);
 
-    while (server->stopping || server->handles) {
-        uv_run(server->loop, UV_RUN_NOWAIT);
-    }
+    uv_close((uv_handle_t *)&server->poll, 0);
+    uv_close((uv_handle_t *)&server->timer, 0);
 }

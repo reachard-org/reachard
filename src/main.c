@@ -53,7 +53,7 @@ int
 main() {
     int result = 1;
 
-    struct reachard reachard;
+    struct reachard reachard = {0};
 
     if (uv_loop_init(&reachard.loop)) {
         fprintf(stderr, "failed to initialize the event loop");
@@ -127,6 +127,13 @@ stop_checker:
 stop_server:
     reachard_server_stop(&reachard.server);
 disconnect_db:
+    reachard_db_stop(&reachard.db);
+
+    // Clean up everything now
+    if (uv_loop_alive(&reachard.loop)) {
+        uv_run(&reachard.loop, UV_RUN_DEFAULT);
+    }
+
     reachard_db_disconnect(&reachard.db);
 deinit_checker:
     reachard_checker_deinit(&reachard.checker);

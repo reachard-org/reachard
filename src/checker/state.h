@@ -33,8 +33,6 @@ struct reachard_checker_state {
     uv_loop_t *loop;
     CURLM *multi;
     uv_timer_t timer;
-    int tasks;
-    int handles;
     bool stopping;
 };
 
@@ -53,18 +51,6 @@ reachard_checker_state_init(
 
 void
 reachard_checker_state_prepare(struct reachard_checker_state *state);
-
-void
-reachard_checker_state_plus_task(struct reachard_checker_state *state);
-
-void
-reachard_checker_state_minus_task(struct reachard_checker_state *state);
-
-void
-reachard_checker_state_plus_handle(struct reachard_checker_state *state);
-
-void
-reachard_checker_state_minus_handle(struct reachard_checker_state *state);
 
 void
 reachard_checker_state_stop(struct reachard_checker_state *state);
