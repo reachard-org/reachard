@@ -187,8 +187,8 @@ reachard_checker_delete(
 
     HASH_FIND_INT(checker->targets, &id, target);
     if (target) {
+        reachard_checker_target_stop(target);
         HASH_DEL(checker->targets, target);
-        reachard_checker_target_deinit(target);
     }
 }
 
@@ -198,6 +198,7 @@ reachard_checker_stop(struct reachard_checker *checker) {
 
     HASH_ITER(hh, checker->targets, target, tmp) {
         reachard_checker_target_stop(target);
+        HASH_DEL(checker->targets, target);
     }
 
     reachard_checker_state_stop(&checker->state);
@@ -205,12 +206,5 @@ reachard_checker_stop(struct reachard_checker *checker) {
 
 void
 reachard_checker_deinit(struct reachard_checker *checker) {
-    struct reachard_checker_target *target, *tmp;
-
-    HASH_ITER(hh, checker->targets, target, tmp) {
-        reachard_checker_target_deinit(target);
-    }
-    HASH_CLEAR(hh, checker->targets);
-
     reachard_checker_state_deinit(&checker->state);
 }

@@ -194,13 +194,15 @@ reachard_checker_target_init(
     return 0;
 }
 
-void
-reachard_checker_target_stop(struct reachard_checker_target *target) {
-    uv_timer_stop(&target->timer);
-    uv_close((uv_handle_t *)&target->timer, 0);
+static void
+target_stop(uv_handle_t *handle) {
+    auto target = (struct reachard_checker_target *)handle;
+
+    free(target);
 }
 
 void
-reachard_checker_target_deinit(struct reachard_checker_target *target) {
-    free(target);
+reachard_checker_target_stop(struct reachard_checker_target *target) {
+    uv_timer_stop(&target->timer);
+    uv_close((uv_handle_t *)&target->timer, target_stop);
 }
