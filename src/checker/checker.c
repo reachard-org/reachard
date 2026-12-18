@@ -120,10 +120,10 @@ reachard_checker_add_complete(
             stderr,
             "tried to add a non-existing target with id %d\n", context->id
         );
-        return;
+        goto context;
     case REACHARD_GET_ERROR:
         fputs("failed to get the target from the database\n", stderr);
-        return;
+        goto context;
     case REACHARD_GET_FOUND:
     }
 
@@ -134,13 +134,15 @@ reachard_checker_add_complete(
         )
     ) {
         fputs("failed to initialize a target\n", stderr);
-        return;
+        goto target;
     }
 
     HASH_ADD_INT(checker->targets, id, target);
 
+target:
     reachard_checker_state_minus_task(&checker->state);
     reachard_db_target_free(&db_target);
+context:
     free(context);
 }
 
