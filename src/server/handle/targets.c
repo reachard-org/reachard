@@ -65,12 +65,33 @@ add_location_header(
     }
 }
 
+static int
+stopping(struct reachard_request *request) {
+    struct reachard_server *server = request->server;
+    if (server->stopping) {
+        MHD_resume_connection(request->conn);
+        struct reachard_response response;
+        reachard_response_prepare_plain(
+            &response, "", MHD_HTTP_SERVICE_UNAVAILABLE
+        );
+        reachard_response_add_header(
+            &response, MHD_HTTP_HEADER_CONNECTION, "close"
+        );
+        reachard_respond(request, &response);
+        return 1;
+    }
+    return 0;
+}
+
 static void
 reachard_handle_targets_delete_complete(
     void *data,
     enum reachard_db_targets_delete_result result
 ) {
     struct reachard_request *request = data;
+    if (stopping(request)) {
+        return;
+    }
 
     switch (result) {
     case REACHARD_DELETE_DELETED:
@@ -96,6 +117,10 @@ reachard_handle_targets_delete_complete(
 static enum MHD_Result
 reachard_handle_targets_delete(struct reachard_request *request) {
     struct reachard_server *server = request->server;
+    if (stopping(request)) {
+        return MHD_YES;
+    }
+
     struct reachard_request_state *request_state = *request->state;
 
     MHD_suspend_connection(request->conn);
@@ -123,6 +148,9 @@ reachard_handle_targets_get_complete(
     struct reachard_db_target *db_target
 ) {
     struct reachard_request *request = data;
+    if (stopping(request)) {
+        return;
+    }
 
     switch (result) {
     case REACHARD_GET_NOT_FOUND:
@@ -157,6 +185,10 @@ reachard_handle_targets_get_complete(
 static enum MHD_Result
 reachard_handle_targets_get(struct reachard_request *request) {
     struct reachard_server *server = request->server;
+    if (stopping(request)) {
+        return MHD_YES;
+    }
+
     struct reachard_request_state *request_state = *request->state;
 
     MHD_suspend_connection(request->conn);
@@ -184,6 +216,9 @@ reachard_handle_targets_get_all_complete(
     size_t count
 ) {
     struct reachard_request *request = data;
+    if (stopping(request)) {
+        return;
+    }
 
     if (error) {
         MHD_resume_connection(request->conn);
@@ -215,6 +250,9 @@ reachard_handle_targets_get_all_complete(
 static enum MHD_Result
 reachard_handle_targets_get_all(struct reachard_request *request) {
     struct reachard_server *server = request->server;
+    if (stopping(request)) {
+        return MHD_YES;
+    }
 
     MHD_suspend_connection(request->conn);
 
@@ -236,6 +274,9 @@ reachard_handle_targets_get_all(struct reachard_request *request) {
 static void
 reachard_handle_targets_patch_complete(void *data, int error) {
     struct reachard_request *request = data;
+    if (stopping(request)) {
+        return;
+    }
 
     if (error) {
         MHD_resume_connection(request->conn);
@@ -253,6 +294,10 @@ reachard_handle_targets_patch_complete(void *data, int error) {
 static enum MHD_Result
 reachard_handle_targets_patch(struct reachard_request *request) {
     struct reachard_server *server = request->server;
+    if (stopping(request)) {
+        return MHD_YES;
+    }
+
     struct reachard_request_state *request_state = *request->state;
 
     if (*request->body_size > 0) {
@@ -337,6 +382,9 @@ reachard_handle_targets_patch(struct reachard_request *request) {
 static void
 reachard_handle_targets_post_complete(void *data, int error, int id) {
     struct reachard_request *request = data;
+    if (stopping(request)) {
+        return;
+    }
 
     if (error) {
         MHD_resume_connection(request->conn);
@@ -363,6 +411,10 @@ reachard_handle_targets_post_complete(void *data, int error, int id) {
 static enum MHD_Result
 reachard_handle_targets_post(struct reachard_request *request) {
     struct reachard_server *server = request->server;
+    if (stopping(request)) {
+        return MHD_YES;
+    }
+
     struct reachard_request_state *request_state = *request->state;
 
     if (*request->body_size > 0) {
@@ -438,6 +490,10 @@ reachard_handle_targets_put_complete(
     enum reachard_db_targets_replace_result result
 ) {
     struct reachard_request *request = data;
+    if (stopping(request)) {
+        return;
+    }
+
     struct reachard_request_state *request_state = *request->state;
 
     switch (result) {
@@ -466,6 +522,10 @@ reachard_handle_targets_put_complete(
 static enum MHD_Result
 reachard_handle_targets_put(struct reachard_request *request) {
     struct reachard_server *server = request->server;
+    if (stopping(request)) {
+        return MHD_YES;
+    }
+
     struct reachard_request_state *request_state = *request->state;
 
     if (*request->body_size > 0) {
