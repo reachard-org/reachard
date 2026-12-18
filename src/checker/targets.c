@@ -103,9 +103,13 @@ static void
 on_db_get(
     void *data,
     enum reachard_db_targets_get_result result,
-    struct reachard_db_target db_target
+    struct reachard_db_target *db_target
 ) {
     struct reachard_checker_target *target = data;
+    if (!target) {
+        goto cleanup;
+    }
+
     struct reachard_checker_state *state = target->state;
 
     switch (result) {
@@ -123,29 +127,30 @@ on_db_get(
     }
 
     if (state->stopping) {
-        reachard_db_target_free(&db_target);
-        return;
+        goto cleanup;
     }
 
     struct reachard_checker_transfer *transfer =
         malloc(sizeof(struct reachard_checker_transfer));
     if (!transfer) {
         fputs("failed to allocate memory for a transfer\n", stderr);
-        reachard_db_target_free(&db_target);
-        return;
+        goto cleanup;
     }
 
     transfer->complete = on_transfer_complete;
     transfer->data = target;
 
     CURL *easy = curl_easy_init();
-    curl_easy_setopt(easy, CURLOPT_URL, db_target.url);
+    curl_easy_setopt(easy, CURLOPT_URL, db_target->url);
     curl_easy_setopt(easy, CURLOPT_NOBODY, (long)1);
     curl_easy_setopt(easy, CURLOPT_PRIVATE, transfer);
 
     curl_multi_add_handle(state->multi, easy);
 
-    reachard_db_target_free(&db_target);
+cleanup:
+    if (db_target) {
+        reachard_db_target_free(db_target);
+    }
 }
 
 static void
@@ -199,6 +204,7 @@ target_stop(uv_handle_t *handle) {
     auto target = (struct reachard_checker_target *)handle;
 
     free(target);
+    target = 0;
 }
 
 void

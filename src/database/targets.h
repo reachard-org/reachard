@@ -93,7 +93,7 @@ enum reachard_db_targets_get_result {
 typedef void (*reachard_db_targets_get_callback)(
     void *data,
     enum reachard_db_targets_get_result result,
-    struct reachard_db_target target
+    struct reachard_db_target *target
 );
 
 int

@@ -112,7 +112,7 @@ static void
 reachard_checker_add_complete(
     void *data,
     enum reachard_db_targets_get_result result,
-    struct reachard_db_target db_target
+    struct reachard_db_target *db_target
 ) {
     struct reachard_db_targets_add_context *context = data;
     struct reachard_checker *checker = context->checker;
@@ -137,7 +137,7 @@ reachard_checker_add_complete(
     struct reachard_checker_target *target;
     if (
         reachard_checker_target_init(
-            &checker->state, &target, &db_target
+            &checker->state, &target, db_target
         )
     ) {
         fputs("failed to initialize a target\n", stderr);
@@ -147,7 +147,7 @@ reachard_checker_add_complete(
     HASH_ADD_INT(checker->targets, id, target);
 
 target:
-    reachard_db_target_free(&db_target);
+    reachard_db_target_free(db_target);
 context:
     free(context);
 }

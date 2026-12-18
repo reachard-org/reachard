@@ -120,7 +120,7 @@ static void
 reachard_handle_targets_get_complete(
     void *data,
     enum reachard_db_targets_get_result result,
-    struct reachard_db_target target
+    struct reachard_db_target *db_target
 ) {
     struct reachard_request *request = data;
 
@@ -140,15 +140,15 @@ reachard_handle_targets_get_complete(
     }
 
     cJSON *object = cJSON_CreateObject();
-    cJSON_AddNumberToObject(object, "id", target.id);
-    cJSON_AddStringToObject(object, "name", target.name);
-    cJSON_AddStringToObject(object, "url", target.url);
-    cJSON_AddNumberToObject(object, "interval", target.interval);
+    cJSON_AddNumberToObject(object, "id", db_target->id);
+    cJSON_AddStringToObject(object, "name", db_target->name);
+    cJSON_AddStringToObject(object, "url", db_target->url);
+    cJSON_AddNumberToObject(object, "interval", db_target->interval);
 
     char *body = cJSON_PrintUnformatted(object);
 
     cJSON_Delete(object);
-    reachard_db_target_free(&target);
+    reachard_db_target_free(db_target);
 
     MHD_resume_connection(request->conn);
     reachard_respond_json(request, body, MHD_HTTP_OK);

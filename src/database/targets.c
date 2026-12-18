@@ -215,7 +215,7 @@ reachard_db_targets_get_complete(
     struct reachard_db_targets_get_context *context = data;
 
     enum reachard_db_targets_get_result result;
-    struct reachard_db_target target = {0};
+    struct reachard_db_target *target = 0;
 
     if (PQresultStatus(res) != PGRES_TUPLES_OK) {
         fputs(PQresultErrorMessage(res), stderr);
@@ -230,7 +230,8 @@ reachard_db_targets_get_complete(
         goto done;
     }
 
-    parse_target(&target, res, 0);
+    target = &(typeof(*target)){0};
+    parse_target(target, res, 0);
     result = REACHARD_GET_FOUND;
 
 done:
