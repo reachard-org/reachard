@@ -26,6 +26,7 @@
 #include <database/targets.h>
 #include <server/request.h>
 #include <server/response.h>
+#include <server/server.h>
 
 #include <stddef.h>
 #include <stdio.h>
@@ -94,14 +95,14 @@ reachard_handle_targets_delete_complete(
 
 static enum MHD_Result
 reachard_handle_targets_delete(struct reachard_request *request) {
-    struct reachard_db *db = request->cls;
+    struct reachard_server *server = request->server;
     struct reachard_request_state *request_state = *request->state;
 
     MHD_suspend_connection(request->conn);
 
     if (
         reachard_db_targets_delete(
-            db, request_state->id,
+            server->db, request_state->id,
             reachard_handle_targets_delete_complete, request
         )
     ) {
@@ -155,14 +156,14 @@ reachard_handle_targets_get_complete(
 
 static enum MHD_Result
 reachard_handle_targets_get(struct reachard_request *request) {
-    struct reachard_db *db = request->cls;
+    struct reachard_server *server = request->server;
     struct reachard_request_state *request_state = *request->state;
 
     MHD_suspend_connection(request->conn);
 
     if (
         reachard_db_targets_get(
-            db, request_state->id,
+            server->db, request_state->id,
             reachard_handle_targets_get_complete, request
         )
     ) {
@@ -213,13 +214,13 @@ reachard_handle_targets_get_all_complete(
 
 static enum MHD_Result
 reachard_handle_targets_get_all(struct reachard_request *request) {
-    struct reachard_db *db = request->cls;
+    struct reachard_server *server = request->server;
 
     MHD_suspend_connection(request->conn);
 
     if (
         reachard_db_targets_get_all(
-            db,
+            server->db,
             reachard_handle_targets_get_all_complete, request
         )
     ) {
@@ -251,7 +252,7 @@ reachard_handle_targets_patch_complete(void *data, int error) {
 
 static enum MHD_Result
 reachard_handle_targets_patch(struct reachard_request *request) {
-    struct reachard_db *db = request->cls;
+    struct reachard_server *server = request->server;
     struct reachard_request_state *request_state = *request->state;
 
     if (*request->body_size > 0) {
@@ -317,7 +318,7 @@ reachard_handle_targets_patch(struct reachard_request *request) {
 
     if (
         reachard_db_targets_update(
-            db, target, target_mask, request_state->id,
+            server->db, target, target_mask, request_state->id,
             reachard_handle_targets_patch_complete, request
         )
     ) {
@@ -361,7 +362,7 @@ reachard_handle_targets_post_complete(void *data, int error, int id) {
 
 static enum MHD_Result
 reachard_handle_targets_post(struct reachard_request *request) {
-    struct reachard_db *db = request->cls;
+    struct reachard_server *server = request->server;
     struct reachard_request_state *request_state = *request->state;
 
     if (*request->body_size > 0) {
@@ -415,7 +416,7 @@ reachard_handle_targets_post(struct reachard_request *request) {
 
     if (
         reachard_db_targets_add(
-            db, target,
+            server->db, target,
             reachard_handle_targets_post_complete, request
         )
     ) {
@@ -464,7 +465,7 @@ reachard_handle_targets_put_complete(
 
 static enum MHD_Result
 reachard_handle_targets_put(struct reachard_request *request) {
-    struct reachard_db *db = request->cls;
+    struct reachard_server *server = request->server;
     struct reachard_request_state *request_state = *request->state;
 
     if (*request->body_size > 0) {
@@ -526,7 +527,7 @@ reachard_handle_targets_put(struct reachard_request *request) {
 
     if (
         reachard_db_targets_replace(
-            db, target, request_state->id,
+            server->db, target, request_state->id,
             reachard_handle_targets_put_complete, request
         )
     ) {

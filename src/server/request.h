@@ -28,7 +28,7 @@
 #include <microhttpd.h>
 
 struct reachard_request {
-    void *cls;
+    void *server;
     struct MHD_Connection *conn;
     const char *url, *method, *version;
     const char *body;

@@ -28,7 +28,6 @@
 #include <server/handle.h>
 
 #include <stdio.h>
-#include <unistd.h>
 
 #include <microhttpd.h>
 #include <uv.h>
@@ -120,7 +119,7 @@ reachard_server_start(struct reachard_server *server) {
     server->daemon = MHD_start_daemon(
         MHD_USE_EPOLL | MHD_ALLOW_SUSPEND_RESUME, server->port,
         0, 0,
-        &reachard_handle, server->db,
+        &reachard_handle, server,
         MHD_OPTION_NOTIFY_COMPLETED, &reachard_handle_complete, 0,
         MHD_OPTION_CONNECTION_TIMEOUT, 15,
         MHD_OPTION_END
